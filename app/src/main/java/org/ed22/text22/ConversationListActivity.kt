@@ -22,7 +22,6 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 
 class ConversationListActivity : AppCompatActivity() {
@@ -45,7 +44,6 @@ class ConversationListActivity : AppCompatActivity() {
         empty = findViewById(R.id.empty)
         findViewById<RecyclerView>(R.id.list).apply { layoutManager = LinearLayoutManager(this@ConversationListActivity); adapter = this@ConversationListActivity.adapter }
         findViewById<FloatingActionButton>(R.id.compose).setOnClickListener { startActivity(Intent(this, ThreadActivity::class.java)) }
-        findViewById<View>(R.id.banner).setOnClickListener { showTransparency(this, app) }
         findViewById<Button>(R.id.makeDefault).setOnClickListener { requestDefault() }
 
         val perms = mutableListOf(Manifest.permission.READ_CONTACTS, Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_PHONE_NUMBERS)
@@ -58,6 +56,7 @@ class ConversationListActivity : AppCompatActivity() {
         contentResolver.registerContentObserver(Uri.parse("content://mms-sms/"), true, observer)
         refreshDefault()
         reload()
+        app.io.execute { app.refreshChild() }
     }
 
     override fun onPause() {
@@ -113,25 +112,4 @@ fun applyInsets(root: View) {
         v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
         WindowInsetsCompat.CONSUMED
     }
-}
-
-/** Plain-language notice of what 22Text records (shown from the banner). */
-fun showTransparency(ctx: android.content.Context, app: Ed22TextApp) {
-    val c = app.config
-    val lines = mutableListOf(
-        "Every text and picture message sent or received on this phone, including what it says, who it's with and when, is recorded and shared with Ed22.",
-    )
-    if (c.redactCodes) lines += "Sign-in and verification codes are removed before anything is shared."
-    if (app.classifier != null) {
-        lines += "Pictures and videos are checked on this phone. The pictures themselves are not uploaded; Ed22 only receives details about them."
-        if (c.hideExplicitIncoming) lines += "Explicit pictures you receive are hidden."
-        if (c.blockExplicitOutgoing) lines += "Explicit pictures can't be sent."
-    }
-    lines += "Records are kept for ${c.retentionDays} days and can't be erased from this phone."
-    lines += "Texts to 911 and 988 are never blocked."
-    MaterialAlertDialogBuilder(ctx)
-        .setTitle(R.string.transparency_title)
-        .setMessage(lines.joinToString("\n\n") { "• $it" })
-        .setPositiveButton(android.R.string.ok, null)
-        .show()
 }

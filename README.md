@@ -1,23 +1,35 @@
-# 22Text: Ed22's monitored SMS/MMS app for Android
+# 22 Text: Ed22's SMS/MMS app for Android
 
-22Text is a full SMS and MMS messaging app for school-issued Android phones, installed through your MDM. It records every message sent or received, including the message text, and reports it to `https://us.ed22.org/project/me/cloud/security`:
+22 Text is a full SMS and MMS messaging app for Ed22 phones. It works like **22 Web**: it has no sign-in of its own. The **Little Explorer kiosk** (`org.ed22.kiosk`) says which child is using the phone and writes that child's messaging day to Ed22.
 
-- **Every message, within seconds.** New messages are uploaded shortly after they are sent or received, as soon as the phone is online. A 15-minute background job catches anything missed. Each message's text, sender, recipients, time, SIM, delivery status and attachment details are sent.
-- **A daily summary** of each completed day: counts, top contacts, flagged pictures, and log integrity.
-- **A tamper-evident local log.** Everything is recorded in the same encrypted, hash-chained, 183-day log used by 22Web, with its key protected by the Android Keystore.
+## No sign-in: the Little Explorer kiosk is the account (1.0)
 
-It also protects students:
+- **The kiosk says who the child is.** 22 Text asks the kiosk on start, when the conversation list opens, before logging each message (if the last answer is over a minute old) and every 15 minutes (`KioskLink`, generic app bridge `content://org.ed22.kiosk.apps`, method `status` -> `{signedIn, studentId}`). Every logged message carries that `studentId` (studentId only, never childId). If there's no kiosk or nobody is signed in, the message has no student and stays local only. The managed `student_id` is the fallback.
+- **Each day goes through the kiosk.** One putDay per child per local day (more if it carries over 400 messages), at most every 15 minutes, plus right away for a flagged picture or an emergency text, and only when something changed. The kiosk writes the **day row** to `students/{studentId}/team/portfolio/activity/22text:{YYYY-MM-DD}` under `installs.{installId}` (counts and flag categories only, team-visible like all activity), then each new or changed **message doc** to `students/{studentId}/private/22text/messages/{installId}_{logSeq}` (contact, text, picture metadata; only the student's createdBy parent can read it). `ok` marks them sent; `denied not_creator` (messages refused, e.g. before the private rule is deployed) holds the messages and retries them once a day; any other `denied` drops that day. See **REPORTING-SPEC.md** for the contract.
+- **Both sides check each other.** 22 Text only talks to the provider if it belongs to `org.ed22.kiosk` signed with the Little Explorer release cert (`20b1728d…c549`). The kiosk only answers packages in its registry (`AppBridgePlan.TOOLS`) signed with their pinned cert. 22 Text's release cert (`1f2cdf9b…4cda`) is pinned there (PR #29).
+- **No banner, no intro, no "what is recorded" dialog.** Parents see the day in Ed22 (/me Activity).
+- **Picture checks stay on the phone.** Only flagged pictures are listed, as metadata inside the day entry (type, size, dHash, explicit/suggestive, action). Entries are capped at 600 KB (UTF-8), and pixel-like strings in text (`data:…/`, `blob:`, `;base64,`) are neutralised. The files themselves are never sent. There's no separate filterCheck call (yet).
+- **Direct reporting is off by default.** The original direct upload to `report_endpoint` (every message plus a daily summary, signed with `device_token`) only runs when IT sets a managed `device_token`.
+- **Icon:** `branding/22text-logo.png` -> `python3 tools/make_icons.py`. This is an interim logo built from the 22 Web mark.
 
-- **Picture and video checks on the device.** Picture and video messages are checked by the same on-device NSFW model as 22Web. Explicit pictures a student receives are hidden. Explicit pictures a student tries to send are blocked. Both events are reported.
-- **Sign-in codes are removed** from message text before it's reported (on by default).
-- **Emergency texts are never blocked or held back.** 911, 988 and other emergency numbers always go through, and are marked `emergency: true` in reports.
-- **Transparency for students.** A banner on the main screen and a shield button in each conversation explain what is recorded.
+## Building the APK
 
-There is no RCS. Third-party apps can't use RCS on Android. Disable Google Messages and Samsung Messages through your MDM so all texting goes through 22Text; contacts who use RCS or iMessage then reach these phones over SMS/MMS.
+Every push to `main` runs **Build APK** (`.github/workflows/build.yml`, the same as 22 Web). It does the following:
+
+- fetches the pinned model with `scripts/fetch_model.sh` (GantMan nsfw_model 1.2.0, the same file as 22 Web);
+- runs the unit tests;
+- builds a release APK signed with the repository secrets `ED22_KEYSTORE_B64`, `ED22_KEYSTORE_PASSWORD`, `ED22_KEY_ALIAS` and `ED22_KEY_PASSWORD`;
+- publishes the GitHub Release `build-<n>` with `ed22-22text.apk`, `ed22-22text-<n>.apk`, a `.sha256` for each, and `update.json`.
+
+`versionName` = `text22.versionBase` + `.` + the run number. Without the keystore secret the APK is debug-signed and isn't published.
+
+For a local build, run `./build-apk.sh` for a release build, or `./gradlew :app:testDebugUnitTest :app:assembleDebug` for a debug build. Both need JDK 17+ and the Android SDK.
 
 ---
 
-## What is reported, and what isn't
+## Direct reporting (only with a managed `device_token`)
+
+Everything in this section applies only when IT sets `device_token`. Normally the kiosk hand-off above is the only reporting path.
 
 ### Message batches
 
@@ -92,18 +104,6 @@ Messages that look like verification codes ("Your code is 482913") have the code
 
 The app records `default_sms_lost` or `default_sms_granted` whenever its default-app status changes, and includes `isDefaultSmsApp` in each daily summary.
 
-## Building the APK
-
-The process is the same as 22Web. Push this folder to GitHub and the **Build 22Text for Android** workflow does three things:
-
-- converts the NSFW model,
-- runs the unit tests,
-- builds `app-release.apk`, which you download from the run's **Artifacts**.
-
-For a local build, run `./build-apk.sh`. That needs JDK 17, the Android SDK, Gradle 8.9 or later, and Python 3.11.
-
-To sign with your district key, add the repository secrets `ED22_KEYSTORE_B64`, `ED22_KEYSTORE_PASSWORD`, `ED22_KEY_ALIAS` and `ED22_KEY_PASSWORD`.
-
 ## Testing checklist (on real phones, on each carrier)
 
 - SMS: send and receive, a long message (multipart), and emoji
@@ -147,6 +147,6 @@ app/src/main/java/org/ed22/text22/
 
 ## Status
 
-The **core** (MMS encoding and decoding, uploads, daily summaries, code redaction, the tamper-evident log) passes 10 unit tests here.
-
-The **Android layer has not been compiled or run.** This workspace has no Android SDK, network or phone, so the first GitHub build and the carrier testing above are its first real tests. Expect a round of fixes, especially for MMS on specific carriers.
+- **Core:** 16 unit tests pass (MMS PDU, direct uploads, daily summary, code redaction, tamper-evident log, and the kiosk day hand-off).
+- **Android layer:** compiles, and a debug APK builds. It hasn't run on a phone yet. The original code had never been compiled; the first build turned up one bug (the argument order of `MessageRecord`), which is now fixed.
+- **Kiosk side:** the generic bridge, and making 22 Text the default SMS app, are in ed22-kiosk PR #29 (not merged). 22 Text's release cert (`1f2cdf9b…4cda`, alias `ed22text`) is pinned there.

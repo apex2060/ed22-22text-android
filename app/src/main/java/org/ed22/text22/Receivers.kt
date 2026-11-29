@@ -141,7 +141,7 @@ class MmsDownloadedReceiver : BroadcastReceiver() {
                 val threadId = uri?.let { MessageStore.threadOf(ctx, it) }
                 val others = (p.to + p.cc).map(Phone::normalize).filter { !MessageStore.samePhone(it, self) }
                 app.recorder.record(MessageRecord("in", "mms", p.from, others, text, (p.dateSec ?: 0) * 1000, subId, threadId,
-                    "received", p.subject, infos, providerUri = uri?.toString()))
+                    "received", infos, providerUri = uri?.toString(), subject = p.subject))
                 if (threadId != null) {
                     val preview = when {
                         infos.any { it.action == "hidden" } -> ctx.getString(R.string.picture_hidden)

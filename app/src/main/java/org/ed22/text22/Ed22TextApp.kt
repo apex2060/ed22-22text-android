@@ -14,6 +14,7 @@ import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import org.ed22.text22.core.DailyReporter
+import org.ed22.text22.core.DaySync
 import org.ed22.text22.core.MessageReports
 import org.ed22.text22.core.MessageUploader
 import org.ed22.text22.core.ReportConfig
@@ -31,6 +32,11 @@ class Ed22TextApp : Application() {
     lateinit var uploader: MessageUploader
         private set
     lateinit var recorder: Recorder
+        private set
+    lateinit var daySync: DaySync
+        private set
+    /** Per log chain random id: the key of this install's entry in the day doc (installs.{installId}). */
+    lateinit var installId: String
         private set
     val io = Executors.newSingleThreadExecutor()
     val classifier: NsfwClassifier? by lazy { if (config.imageFilterEnabled) NsfwClassifier.load(this) else null }
@@ -51,6 +57,10 @@ class Ed22TextApp : Application() {
             keyLost = true
         }
         log = SecureLog(dir, key, config.retentionDays)
+        installId = File(dir, "install-id").let { f ->
+            f.takeIf { it.exists() }?.readText()?.trim()?.takeIf { it.isNotEmpty() }
+                ?: ("22text-" + java.util.UUID.randomUUID().toString().replace("-", "").take(20)).also { f.writeText(it) }
+        }
         if (keyLost) log.append("tamper_detected", mapOf("events" to listOf(mapOf("reason" to "key_lost")), "count" to 1))
         log.append("app_start", mapOf("version" to BuildConfig.VERSION_NAME, "sdk" to Build.VERSION.SDK_INT, "model" to Build.MODEL))
 
@@ -71,11 +81,34 @@ class Ed22TextApp : Application() {
             ))
         })
         recorder = Recorder(this)
+        daySync = DaySync(
+            log = log, stateFile = File(noBackupFilesDir, "ed22-day-sync.json"),
+            send = { sid, date, wire -> KioskLink.putDay(this, sid, date, wire) },
+            available = { KioskLink.refresh(this).signedIn }, installId = installId,
+            appVersion = BuildConfig.VERSION_NAME,
+            nameOf = { a -> Contacts.name(this, a).takeIf { it != a && it != getString(R.string.unknown_sender) } },
+        )
         // Remove stale MMS transfer files (sent/acknowledged PDUs) older than a day.
         io.execute { Sender.mmsDir(this).listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > SecureLog.DAY_MS }?.forEach { it.delete() } }
         checkDefaultRole()
         schedule()
     }
+
+    /** The child using the device, from the Little Explorer kiosk (managed student_id when there is no kiosk). */
+    val studentId: String get() = KioskLink.last.studentId.ifEmpty { config.studentId }
+
+    /** Re-asks the kiosk who is using the device (off the main thread); a new child is logged and the hand-off is kicked. */
+    fun refreshChild() {
+        val before = studentId
+        val s = KioskLink.refresh(this)
+        if (studentId != before) {
+            log.append("child_selected", mapOf("studentId" to studentId, "from" to "kiosk", "kiosk" to s.linked))
+            DaySyncWorker.kick(this)
+        }
+    }
+
+    /** Managed (MDM) direct reporting with a device_token; off unless IT sets one. The kiosk hand-off is the default. */
+    val directReporting: Boolean get() = config.deviceToken.isNotEmpty()
 
     fun isDefaultSmsApp(): Boolean = Telephony.Sms.getDefaultSmsPackage(this) == packageName
 
@@ -93,6 +126,10 @@ class Ed22TextApp : Application() {
 
     private fun schedule() {
         val wm = WorkManager.getInstance(this)
+        DaySyncWorker.schedule(this)
+        if (!directReporting) {
+            wm.cancelUniqueWork("ed22-upload"); wm.cancelUniqueWork("ed22-daily"); return
+        }
         wm.enqueueUniquePeriodicWork("ed22-upload", ExistingPeriodicWorkPolicy.UPDATE,
             PeriodicWorkRequestBuilder<MessageUploadWorker>(config.uploadIntervalMin.toLong(), TimeUnit.MINUTES).setConstraints(net).build())
         wm.enqueueUniquePeriodicWork("ed22-daily", ExistingPeriodicWorkPolicy.KEEP,
@@ -102,6 +139,7 @@ class Ed22TextApp : Application() {
 
     /** Uploads new messages shortly after they're logged (batched by a short delay). */
     fun uploadSoon() {
+        if (!directReporting) return // kiosk hand-off: DaySyncWorker every 15 minutes (+ right away on a flag, see Recorder)
         WorkManager.getInstance(this).enqueueUniqueWork("ed22-upload-now", ExistingWorkPolicy.KEEP,
             OneTimeWorkRequestBuilder<MessageUploadWorker>().setConstraints(net).setInitialDelay(10, TimeUnit.SECONDS).build())
     }
