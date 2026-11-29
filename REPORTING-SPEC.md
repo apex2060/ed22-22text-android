@@ -1,6 +1,10 @@
 # 22 Text reporting contract (draft for Little Explorer). Ryan t649u: "adapted and integrated in similar fashion to the '22 Web'. In reporting - coordinate reporting with Little Explorer"
 
-Status: **draft**. The app side (22 Text 1.0, local build) and the kiosk side (ed22-kiosk PR #29, not merged) implement exactly this. Nothing is live yet.
+Status: **draft, revision 2.** This revision applies Little Explorer's review (`/workspace/ed22/text22/spec-review.md`, items 1-7).
+
+- The app side is 22 Text 1.0 (local build only). The kiosk side is ed22-kiosk PR #29 (draft, not merged). Both implement exactly this.
+- Nothing is live yet.
+- **Remaining blocker:** 22 Text has no release key yet, because publishing isn't approved. The kiosk's pinned cert for `org.ed22.text22` is empty, so the bridge refuses 22 Text until it's set.
 
 App: **22 Text**, package `org.ed22.text22`, an SMS/MMS app (the default SMS app on the phone). It has no login. The Little Explorer kiosk supplies the active `studentId` (never childId) and writes the data as its signed-in account.
 
@@ -10,7 +14,7 @@ App: **22 Text**, package `org.ed22.text22`, an SMS/MMS app (the default SMS app
 
 - ONE doc per child per local day (the phone's zone, the same as 22 Web).
 - One entry per 22 Text install under `installs.{installId}`. `installId` = `22text-<20 hex>`, random per on-device log chain.
-- Only the kiosk writes it today (generic bridge `content://org.ed22.kiosk.apps`, `putDay`). No server endpoint writes this doc yet.
+- Only the kiosk writes it in v1 (generic bridge `content://org.ed22.kiosk.apps`, `putDay`). No server endpoint writes this doc. The web side never re-rolls.
 
 ### Written in ONE Firestore transaction (read the whole doc, then set with merge)
 
@@ -18,66 +22,82 @@ If the doc is new, these base fields:
 
 ```
 {v:1, studentId, kind:'progress', source:{addon:'22text', ref:{date, toolId:'app:org.ed22.text22'}},
- planId:null, title:'22Text', subject:null, tags:[], at, by:<kiosk uid>, byRole:'system', href:null, date}
+ planId:null, title:'22 Text', subject:null, tags:[], at, by:<kiosk uid>, byRole:'system', href:null, date}
 ```
 
 On EVERY write, also:
 
 - `dedupeKey: 'tool:app:org.ed22.text22:{date}'`
 - `source: {addon:'22text', ref:{date, toolId:'app:org.ed22.text22'}}`
-- `installs.{installId}`: the entry below, plus `updatedAt` (server time)
+- `installs.{installId}`: the entry below (after the doc cap in section 2), plus `updatedAt` (server time)
 - `summary` + `metrics`, rebuilt from the WHOLE doc (every install) with the rule in section 3
 - `at` (the later of the stored value and the newest message), `updatedOn` (server time)
 
-### `installs.{installId}` (built by 22 Text, stored as sent)
+### `installs.{installId}` (built by 22 Text)
 
 ```js
 {
   platform: 'android', appVersion: '1.0.N',
-  metrics: { messages, received, sent, sms, mms, failed, blocked, hidden, reported, flagged, emergency },
-  top: [ {label, n} ],                      // contacts by message count, label = contact name, else the number (max 50)
-  contacts: [ {address, name|null, received, sent} ],   // max 50, most messages first
-  messages: [                               // newest first, max 500 (cut further so the entry stays < 600k chars)
+  metrics: { messages, received, sent, sms, mms, failed, blocked, hidden, reported, flagged, emergency },   // numbers, full-day counts
+  top: [ {label, n} ],             // roll input only: label = contact name, else the number (ALWAYS a non-empty string); n ALWAYS a number. Max 50.
+  contacts: [ {address, name|null, received, sent} ],   // max 50, most messages first. The only place names appear.
+  messages: [                      // newest first, max 500, cut oldest-first to the byte caps (section 2)
     { at: ISO, logSeq, direction: 'in'|'out', transport: 'sms'|'mms',
-      from: '+1555…'|null, to: ['+1555…'], names: {'+1555…': 'Mom'},
-      body: '…' (max 2000 chars), bodyTruncated: bool,
+      from: '+1555…'|null, to: ['+1555…'],
+      body: '…' (max 2,000 characters), bodyTruncated: bool,
       status: 'received'|'queued'|'sent'|'delivered'|'failed'|'send_blocked',
       emergency: bool, codesRedacted: bool,
-      attachments: [ {contentType, sizeBytes, sha256, dHash, scores:{drawings,hentai,neutral,porn,sexy}, action} ] }
+      attachments: [ {contentType, sizeBytes, dHash, explicit, suggestive, action} ] }   // ONLY flagged attachments
   ],
   messagesTruncated: bool
 }
 ```
 
 - `status` is the latest known status (later `message_status` events are folded in by provider URI).
-- `attachments[].action`:
-  - `hidden`: received, explicit, hidden on the phone
-  - `send_blocked`: the child was stopped from sending it
-  - `reported`: questionable, shown but flagged
-  - `null`: nothing found
-- **No pixels or files ever.** Attachments are metadata only (the same reasoning as 22 Web's filterCheck).
+- `attachments[]` lists only flagged pictures and videos (`action` set). Unflagged ones are only counted in `metrics.mms`.
+  - Values of `action`:
+    - `hidden`: received, explicit, hidden on the phone
+    - `send_blocked`: the child was stopped from sending it
+    - `reported`: questionable, shown but flagged
+  - `explicit` = porn + hentai and `suggestive` = sexy (0-1, 3 decimals), the same pair 22 Web shows.
+  - No SHA-256 and no raw five-way scores.
+- **No pixels or files ever.**
+  - The bridge refuses (`denied`, reason `pixels`) any wire containing `data:<type>/`, `blob:` or `;base64,`, for every bridge app. These are the same strings cloud/filterCheck refuses.
+  - So 22 Text neutralises those strings in user text (body, contact names) before sending: `data:image/` becomes `data :image/`, `blob:` becomes `blob :`, `;base64,` becomes `; base64,`. Otherwise one text could lose a whole day.
 - Sign-in codes are replaced with `[code]` before logging (`codesRedacted: true`).
 - `metrics.flagged` = `hidden` + `reported`. `hidden` counts both `hidden` and `send_blocked` attachments. `blocked` = messages whose status is `send_blocked`.
+- No per-message names map. A view gets names from `contacts[]`, merged across installs by address.
 - Field names avoid `seconds` (Fire.clean).
 
-## 2. The kiosk bridge (for reference)
+## 2. Sizes (UTF-8 bytes) and cadence
 
-- `status` → `{signedIn, studentId}`.
-- `putDay {studentId, date, doc}`, where doc = `{"at": ISO, "installId": "...", "entry": {…}}`, → `{result: ok|denied|error, reason}`.
-- Refused unless the caller is a package in `AppBridgePlan.TOOLS` signed with its pinned cert.
-- `studentId` must be the active child or one the kiosk counted that day.
-- The date must be within 15 days back or 1 day ahead.
-- Wire size limit: 900k chars.
-- `denied` is never retried. `error` (offline, not signed in, write failed) is retried by 22 Text.
+| Where | Cap | Over the cap |
+|---|---|---|
+| App: one install's entry | **600,000 bytes** | 22 Text drops its oldest messages and sets `messagesTruncated` |
+| Kiosk: one putDay wire | **700,000 bytes** | `denied` `too_large`, never retried |
+| Kiosk: the whole merged doc, checked inside the transaction | **800,000 bytes** (the same as filterCheck's `maxBytes`) | The kiosk drops **this install's oldest** messages until the doc fits and sets `messagesTruncated: true`. `metrics` stay the app's full counts, so totals and summary stay true. If it can't fit even with no messages (other installs fill the doc): `denied` `too_large` |
 
-## 3. Summary / metrics rule (kiosk `AppBridgePlan.roll`; any server writer must match it)
+- Bodies are capped at 2,000 characters and the list at 500 messages.
+- A typical day (about 150 messages at about 300 bytes each, roughly 45 KB) never reaches the caps.
+- An oversized write is never an endless retry. Every size failure is `denied`, which 22 Text never retries. A Firestore `INVALID_ARGUMENT` (doc too big) is also mapped to `denied`. The same unchanged day is retried at most 20 times on `error`.
+
+**Cadence:**
+
+- One putDay at most every **15 minutes** (a WorkManager periodic job), resending the whole day's entry.
+- Plus **right away** for a flagged picture (hidden, blocked or reported) or an emergency text.
+- Plus right away when the kiosk reports a different child.
+
+## 3. Summary / metrics rule (kiosk `AppBridgePlan.roll`; any future server writer must match it)
 
 ```js
 roll = e=>{
   let I = Object.values(e.installs || {}).filter(v=>v && typeof v == 'object'), sums = {}, top = {};
   I.forEach(i=>{
     Object.entries(i.metrics || {}).forEach(([k, v])=>{ if(typeof v == 'number') sums[k] = (sums[k] || 0) + v; });
-    Array.from(i.top || []).forEach(x=>{ let l = String((x && x.label) || '').trim(); if(l) top[l] = (top[l] || 0) + (Number(x.n) || 0); });
+    Array.from(i.top || []).forEach(x=>{
+      let l = x && typeof x.label == 'string' ? x.label.trim() : '';
+      if(l && typeof x.n == 'number') top[l] = (top[l] || 0) + x.n;
+    });
   });
   let t = Object.entries(top).sort((a, b)=>b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).slice(0, 3).map(x=>x[0]);
   let seg = (k, one, many)=>sums[k] ? `${sums[k]} ${sums[k] == 1 ? one : many}` : null;
@@ -89,26 +109,39 @@ roll = e=>{
 
 - Example: `12 received · 8 sent · Top: Mom, Sam, +15551234567 · 1 picture flagged`. With nothing at all, `summary: null`.
 - `metrics` = every numeric key of `installs.*.metrics` summed, plus `count` = `messages`.
-- Top-label ties sort by plain code-unit order (the kiosk uses Kotlin `compareTo`, not `localeCompare`).
+- Contract: `top[].label` is always a non-empty string and `top[].n` is always a number. Anything else is skipped by both implementations.
+- Top-label ties sort by plain code-unit order (not `localeCompare`).
+- **Golden vectors** (input doc → `{summary, metrics}`) live in ed22-kiosk `app/src/test/resources/app-bridge-roll-vectors.json` (run by `AppBridgePlanTest.rollMatchesSharedGoldenVectors`).
+  - The same file is copied to `/workspace/ed22/text22/tests/roll-vectors.json`.
+  - `node /workspace/ed22/text22/tests/roll.test.js` runs THIS section's JS block, read from this file, against the vectors.
+  - Any change to the segments must update the spec, the kiosk and both vector copies together.
 
-## 4. What Little Explorer would need to build
+## 4. Ed22 side (Little Explorer)
 
-- **child.js**
-  - `activity.merge` already drops a derived App-tool row with the same `dedupeKey` (`tool:app:org.ed22.text22:{date}`), as it does for 22 Web.
-  - `openActivity` on `source.ref.toolId 'app:org.ed22.text22'` → a 22 Text App card → a library feature (suggested id `text22`) whose `openActivity` shows the day.
-- **Parent day view** (suggested):
-  - contacts list (name/number, in/out counts);
-  - conversation-style message list grouped by contact (newest first);
-  - flagged pictures as "picture hidden / blocked / flagged" chips with scores, never images;
-  - emergency texts marked.
-- **Firestore rules:** message text is sensitive. Only the student's parents/guardians should read `22text:*` docs, and only the kiosk account and the server should write them.
-- **Optional server endpoint** (not built, not needed for v1): a `cloud/textFlag`-style alert for hidden/blocked pictures, if parents should get a push instead of seeing it in the day view. It would mirror filterCheck (metadata only, `X-Ed22-Device`, kiosk JWT), own a `flags.*` map in this doc, and use the same roll.
+- **No child.js change.**
+  - `activity.merge` keeps the stored doc (it comes first) and drops the derived App-tool row with the same `dedupeKey` (`tool:app:org.ed22.text22:{date}`).
+  - `openActivity` resolves `source.ref.toolId` to the child's 22 Text App card, then `item.id` (`text22`, from `content/apps` `itemId`), then `text22.js openActivity`.
+  - This needs the child to have a 22 Text App card, which is the normal per-child app grant.
+  - The Activity line shows messages, not minutes, the same way 22 Web replaced its minutes row.
+- **Parent day view:** a sibling feature, `text22.js` + `text22.dialog`, read-only in v1.
+  - Totals strip from `metrics`.
+  - Contacts first, from `installs.*.contacts`, merged by address.
+  - A conversation's text only after tapping a contact.
+  - Flagged-picture chips with explicit/suggestive percentages, never images.
+  - Emergency texts marked; `messagesTruncated` shown as "older messages that day weren't kept".
+- **Firestore rules: no change.** `22text:*` docs are **readable by the student's team, same as all activity** (the team wildcard on `students/{sid}/team/**`). That also means writable.
+  - A parents-only restriction can't be added per doc prefix, because rules are OR'd. It would need a general change to the team wildcard for activity, which is raised with Ryan, not done in v1.
+  - Note: `summary` ("Top: Mom, Sam") is visible on the Activity list to every team member.
+- **Lost day when the device's parent isn't on that child's team.**
+  - The kiosk writes as the parent who set up the device (an explorerAuth token for that parent's uid). If that uid isn't in `students/{sid}.team`, the write fails with `permission_denied`.
+  - The kiosk answers `denied` and 22 Text never retries, so **that child's day is not reported and is lost from Ed22.** It stays in the phone's local log for 183 days.
+- **Optional, not built:** a `cloud/textFlag`-style alert endpoint for parent pushes on hidden or blocked pictures (metadata only, kiosk JWT + `X-Ed22-Device`, its own `flags.*`, the same roll and vectors). It isn't needed for v1.
 
-## 5. Open questions for Ryan / Little Explorer
+## 5. Open questions for Ryan
 
-1. **Message text in Firestore.** v1 stores full bodies (max 2000 chars each, max 500 messages per install per day, inside the 1 MiB doc). Is that wanted, or should parents see only contacts and counts? For heavy texters, should messages move to a subcollection (`…/22text:{date}/messages/{logSeq}`) instead of the day doc?
-2. **Phones vs tablets.** 22 Text needs a SIM and must be the default SMS app. Does Little Explorer run on these phones? If so, should the kiosk (device owner) set 22 Text as the default SMS app automatically (`DevicePolicyManager.setDefaultSmsApplication`) and disable Google/Samsung Messages?
-3. **Contact names.** v1 sends names from the phone's contacts. Should it send numbers only?
-4. **Flags.** Is in-doc enough, or does Little Explorer want the server alert endpoint (section 4)?
-5. **Messages with no child signed in.** They stay on the phone and are never reported. Should they be attributed to the next child who signs in, or keep this behaviour (the same as 22 Web)?
-6. **Doc title.** `'22Text'` follows 22 Web's `'22Web'`. Change it if the App card should read "22 Text".
+1. **Text from other people:** store message bodies at all? (Little Explorer is asking Ryan.) If yes, the view shows contacts first and text only on tap.
+2. **Phones vs tablets:** does Little Explorer run on these SIM phones? Should the kiosk (device owner) make 22 Text the default SMS app and disable Google/Samsung Messages?
+3. **Contact names** from the child's phone, or numbers only? Names appear in `summary`, which every team member can see.
+4. **Parents-only reading** would need a general rules change (section 4).
+5. **Retention:** should `22text:*` docs expire? There's no auto-delete for activity docs today.
+6. **Publishing:** approve a 22 Text release key, so the kiosk can pin its cert and PR #29 can merge.
