@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<restrictions xmlns:android="http://schemas.android.com/apk/res/android">
+    <restriction android:key="report_endpoint" android:restrictionType="string" android:title="@string/r_report_endpoint_t" android:description="@string/r_report_endpoint_d" android:defaultValue="https://us.ed22.org/project/me/cloud/security" />
+    <restriction android:key="device_token" android:restrictionType="string" android:title="@string/r_device_token_t" android:description="@string/r_device_token_d" />
+    <restriction android:key="device_id" android:restrictionType="string" android:title="@string/r_device_id_t" android:description="@string/r_device_id_d" />
+    <restriction android:key="school_id" android:restrictionType="string" android:title="@string/r_school_id_t" android:description="@string/r_school_id_d" />
+    <restriction android:key="student_id" android:restrictionType="string" android:title="@string/r_student_id_t" android:description="@string/r_student_id_d" />
+    <restriction android:key="retention_days" android:restrictionType="integer" android:title="@string/r_retention_days_t" android:description="@string/r_retention_days_d" android:defaultValue="183" />
+    <restriction android:key="upload_interval_min" android:restrictionType="integer" android:title="@string/r_upload_interval_min_t" android:description="@string/r_upload_interval_min_d" android:defaultValue="15" />
+    <restriction android:key="redact_codes" android:restrictionType="bool" android:title="@string/r_redact_codes_t" android:description="@string/r_redact_codes_d" android:defaultValue="true" />
+    <restriction android:key="image_filter_enabled" android:restrictionType="bool" android:title="@string/r_image_filter_enabled_t" android:description="@string/r_image_filter_enabled_d" android:defaultValue="true" />
+    <restriction android:key="hide_explicit_incoming" android:restrictionType="bool" android:title="@string/r_hide_explicit_incoming_t" android:description="@string/r_hide_explicit_incoming_d" android:defaultValue="true" />
+    <restriction android:key="block_explicit_outgoing" android:restrictionType="bool" android:title="@string/r_block_explicit_outgoing_t" android:description="@string/r_block_explicit_outgoing_d" android:defaultValue="true" />
+    <restriction android:key="filter_blur_threshold" android:restrictionType="string" android:title="@string/r_filter_blur_threshold_t" android:description="@string/r_filter_blur_threshold_d" android:defaultValue="0.80" />
+    <restriction android:key="filter_report_threshold" android:restrictionType="string" android:title="@string/r_filter_report_threshold_t" android:description="@string/r_filter_report_threshold_d" android:defaultValue="0.50" />
+    <restriction android:key="filter_suggestive_threshold" android:restrictionType="string" android:title="@string/r_filter_suggestive_threshold_t" android:description="@string/r_filter_suggestive_threshold_d" android:defaultValue="0.85" />
+    <restriction android:key="max_mms_bytes" android:restrictionType="integer" android:title="@string/r_max_mms_bytes_t" android:description="@string/r_max_mms_bytes_d" android:defaultValue="0" />
+</restrictions>

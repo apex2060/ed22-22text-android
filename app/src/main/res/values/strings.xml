@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">22Text</string>
+    <string name="new_message">New message</string>
+    <string name="to_hint">To: phone numbers, separated by commas</string>
+    <string name="message_hint">Text message</string>
+    <string name="send">Send</string>
+    <string name="attach">Attach picture or video</string>
+    <string name="remove_attachment">Remove attachment</string>
+    <string name="back">Back</string>
+    <string name="switch_sim">Switch SIM</string>
+    <string name="banner">Messages on this phone are shared with Ed22. Tap to learn more.</string>
+    <string name="transparency_title">What 22Text records</string>
+    <string name="default_title">22Text isn\'t your messaging app</string>
+    <string name="default_body">Texts won\'t arrive in 22Text until it\'s set as the default messaging app.</string>
+    <string name="make_default">Make default</string>
+    <string name="no_conversations">No conversations yet</string>
+    <string name="unknown_sender">Unknown sender</string>
+    <string name="picture_message">Picture message</string>
+    <string name="picture_hidden">Picture hidden by Ed22</string>
+    <string name="attachment_label">Attachment (%1$s)</string>
+    <string name="status_failed">Not sent. Tap send to try again.</string>
+    <string name="status_sending">Sending…</string>
+    <string name="need_recipient">Add at least one phone number</string>
+    <string name="send_blocked_title">Picture not sent</string>
+    <string name="send_blocked_body">This picture looks inappropriate for a school phone, so it wasn\'t sent. If this is a mistake, talk to your teacher.</string>
+    <string name="mms_download_failed">A picture message couldn\'t be downloaded. Check your mobile data connection.</string>
+    <string name="channel_messages">Messages</string>
+    <string name="reply">Reply</string>
+    <string name="mark_read">Mark as read</string>
+    <string name="compose">New message</string>
+    <string name="r_report_endpoint_t" formatted="false">Report endpoint</string>
+    <string name="r_report_endpoint_d" formatted="false">HTTPS URL that receives all messages and the daily summary</string>
+    <string name="r_device_token_t" formatted="false">Device token</string>
+    <string name="r_device_token_d" formatted="false">Per-device token sent as a Bearer token and used to sign reports</string>
+    <string name="r_device_id_t" formatted="false">Device ID</string>
+    <string name="r_device_id_d" formatted="false">Asset tag or device name</string>
+    <string name="r_school_id_t" formatted="false">School ID</string>
+    <string name="r_school_id_d" formatted="false">Ed22 school identifier</string>
+    <string name="r_student_id_t" formatted="false">Student ID</string>
+    <string name="r_student_id_d" formatted="false">Optional student identifier</string>
+    <string name="r_retention_days_t" formatted="false">Log retention (days)</string>
+    <string name="r_retention_days_d" formatted="false">Rolling retention of the on-device log</string>
+    <string name="r_upload_interval_min_t" formatted="false">Upload interval (minutes)</string>
+    <string name="r_upload_interval_min_d" formatted="false">Backstop interval for uploading messages (minimum 15). New messages are also sent within seconds when online.</string>
+    <string name="r_redact_codes_t" formatted="false">Redact sign-in codes</string>
+    <string name="r_redact_codes_d" formatted="false">Remove one-time verification codes from message text before reporting</string>
+    <string name="r_image_filter_enabled_t" formatted="false">On-device image filter</string>
+    <string name="r_image_filter_enabled_d" formatted="false">Check picture and video messages with the on-device NSFW model</string>
+    <string name="r_hide_explicit_incoming_t" formatted="false">Hide explicit incoming pictures</string>
+    <string name="r_hide_explicit_incoming_d" formatted="false">Hide received pictures the model rates explicit</string>
+    <string name="r_block_explicit_outgoing_t" formatted="false">Block explicit outgoing pictures</string>
+    <string name="r_block_explicit_outgoing_d" formatted="false">Prevent sending pictures the model rates explicit</string>
+    <string name="r_filter_blur_threshold_t" formatted="false">Explicit threshold</string>
+    <string name="r_filter_blur_threshold_d" formatted="false">Explicit score (0-1) at which a picture is hidden or blocked</string>
+    <string name="r_filter_report_threshold_t" formatted="false">Report threshold</string>
+    <string name="r_filter_report_threshold_d" formatted="false">Explicit score (0-1) at which a picture is flagged in reports</string>
+    <string name="r_filter_suggestive_threshold_t" formatted="false">Suggestive threshold</string>
+    <string name="r_filter_suggestive_threshold_d" formatted="false">Suggestive score (0-1) at which a picture is flagged in reports</string>
+    <string name="r_max_mms_bytes_t" formatted="false">MMS size limit (bytes)</string>
+    <string name="r_max_mms_bytes_d" formatted="false">Override the carrier MMS size limit; 0 uses the carrier value</string>
+</resources>

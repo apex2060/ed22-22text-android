@@ -1,0 +1,114 @@
+package org.ed22.text22
+
+import android.app.Application
+import android.os.Build
+import android.provider.Telephony
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import java.io.File
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import org.ed22.text22.core.DailyReporter
+import org.ed22.text22.core.MessageReports
+import org.ed22.text22.core.MessageUploader
+import org.ed22.text22.core.ReportConfig
+import org.ed22.text22.core.SecureLog
+
+class Ed22TextApp : Application() {
+    lateinit var config: AppConfig
+        private set
+    lateinit var log: SecureLog
+        private set
+    lateinit var reportCfg: ReportConfig
+        private set
+    lateinit var daily: DailyReporter
+        private set
+    lateinit var uploader: MessageUploader
+        private set
+    lateinit var recorder: Recorder
+        private set
+    val io = Executors.newSingleThreadExecutor()
+    val classifier: NsfwClassifier? by lazy { if (config.imageFilterEnabled) NsfwClassifier.load(this) else null }
+
+    private val prefs by lazy { getSharedPreferences("ed22", MODE_PRIVATE) }
+
+    override fun onCreate() {
+        super.onCreate()
+        config = AppConfig.load(this)
+
+        var dir = File(noBackupFilesDir, "ed22-secure-log")
+        var key = LogKey.loadOrCreate(dir)
+        var keyLost = false
+        if (key == null) {
+            dir.renameTo(File(noBackupFilesDir, "ed22-secure-log-unreadable-${System.currentTimeMillis()}"))
+            dir = File(noBackupFilesDir, "ed22-secure-log")
+            key = LogKey.loadOrCreate(dir)!!
+            keyLost = true
+        }
+        log = SecureLog(dir, key, config.retentionDays)
+        if (keyLost) log.append("tamper_detected", mapOf("events" to listOf(mapOf("reason" to "key_lost")), "count" to 1))
+        log.append("app_start", mapOf("version" to BuildConfig.VERSION_NAME, "sdk" to Build.VERSION.SDK_INT, "model" to Build.MODEL))
+
+        reportCfg = ReportConfig(
+            endpoint = config.endpoint, deviceToken = config.deviceToken, deviceId = config.deviceId,
+            schoolId = config.schoolId, studentId = config.studentId, appVersion = BuildConfig.VERSION_NAME,
+            keyProtection = LogKey.PROTECTION,
+        )
+        uploader = MessageUploader(
+            log, reportCfg, Http::post,
+            getCursor = { prefs.getLong("up_seq", 0) to prefs.getLong("up_ts", 0) },
+            setCursor = { s, t -> prefs.edit().putLong("up_seq", s).putLong("up_ts", t).apply() },
+        )
+        daily = DailyReporter(log, reportCfg, Http::post, { date ->
+            MessageReports.dailySummary(reportCfg, log, date, System.currentTimeMillis(), mapOf(
+                "isDefaultSmsApp" to isDefaultSmsApp(),
+                "imageFilterActive" to (classifier != null),
+            ))
+        })
+        recorder = Recorder(this)
+        // Remove stale MMS transfer files (sent/acknowledged PDUs) older than a day.
+        io.execute { Sender.mmsDir(this).listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > SecureLog.DAY_MS }?.forEach { it.delete() } }
+        checkDefaultRole()
+        schedule()
+    }
+
+    fun isDefaultSmsApp(): Boolean = Telephony.Sms.getDefaultSmsPackage(this) == packageName
+
+    /** Logs (once per change) whether 22Text is the default SMS app; if not, messages bypass it. */
+    fun checkDefaultRole() {
+        val now = isDefaultSmsApp()
+        val was = prefs.getInt("was_default", -1)
+        if (was != (if (now) 1 else 0)) {
+            log.append(if (now) "default_sms_granted" else "default_sms_lost", mapOf("defaultPackage" to Telephony.Sms.getDefaultSmsPackage(this)))
+            prefs.edit().putInt("was_default", if (now) 1 else 0).apply()
+        }
+    }
+
+    private val net get() = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+
+    private fun schedule() {
+        val wm = WorkManager.getInstance(this)
+        wm.enqueueUniquePeriodicWork("ed22-upload", ExistingPeriodicWorkPolicy.UPDATE,
+            PeriodicWorkRequestBuilder<MessageUploadWorker>(config.uploadIntervalMin.toLong(), TimeUnit.MINUTES).setConstraints(net).build())
+        wm.enqueueUniquePeriodicWork("ed22-daily", ExistingPeriodicWorkPolicy.KEEP,
+            PeriodicWorkRequestBuilder<DailyReportWorker>(6, TimeUnit.HOURS).setConstraints(net).build())
+        uploadSoon()
+    }
+
+    /** Uploads new messages shortly after they're logged (batched by a short delay). */
+    fun uploadSoon() {
+        WorkManager.getInstance(this).enqueueUniqueWork("ed22-upload-now", ExistingWorkPolicy.KEEP,
+            OneTimeWorkRequestBuilder<MessageUploadWorker>().setConstraints(net).setInitialDelay(10, TimeUnit.SECONDS).build())
+    }
+
+    fun isHidden(sha256: String) = prefs.getStringSet("hidden", emptySet())!!.contains(sha256)
+    fun markHidden(sha256: String) {
+        val s = HashSet(prefs.getStringSet("hidden", emptySet())!!); s += sha256
+        prefs.edit().putStringSet("hidden", s).apply()
+    }
+}

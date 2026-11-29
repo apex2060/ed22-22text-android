@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.Ed22Text" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorPrimary">#2456D6</item>
+        <item name="colorSecondary">#2456D6</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>

@@ -1,0 +1,59 @@
+name: Build 22Text for Android
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      KS: ${{ secrets.ED22_KEYSTORE_B64 }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Convert NSFW model to TensorFlow Lite
+        run: |
+          pip install "tensorflow-cpu==2.15.1" "tensorflow-hub==0.16.1" "tf-keras==2.15.1"
+          gh release download 1.1.0 -R GantMan/nsfw_model -p "*224*" -p "*mobilenet*" -D model_dl --skip-existing
+          ls -la model_dl
+          python scripts/convert_model.py model_dl
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      # Optional: add repository secrets ED22_KEYSTORE_B64, ED22_KEYSTORE_PASSWORD,
+      # ED22_KEY_ALIAS and ED22_KEY_PASSWORD to sign with the district's release key.
+      - name: Decode signing key
+        if: env.KS != ''
+        run: echo "$KS" | base64 -d > "$RUNNER_TEMP/release.jks" && echo "ED22_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+
+      - name: Unit tests
+        run: gradle :app:testDebugUnitTest
+
+      - name: Build APK
+        env:
+          ED22_KEYSTORE_PASSWORD: ${{ secrets.ED22_KEYSTORE_PASSWORD }}
+          ED22_KEY_ALIAS: ${{ secrets.ED22_KEY_ALIAS }}
+          ED22_KEY_PASSWORD: ${{ secrets.ED22_KEY_PASSWORD }}
+        run: gradle :app:assembleRelease
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: 22Text-android
+          path: app/build/outputs/apk/release/*.apk
