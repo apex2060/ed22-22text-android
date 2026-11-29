@@ -99,13 +99,27 @@ class DaySyncTest {
         assertFalse(Regex("(?i)data:[a-z0-9.+-]+/|blob:|;base64,").containsMatchIn(wire))
     }
 
+    @Test fun fullTextAndContactNamesAreReported() {
+        val log = SecureLog(tmp(), key)
+        val long = "Practice moved to 4pm. ".repeat(300)                // ~6,900 chars: a long multipart SMS, kept whole
+        log.append("message", msg("S1", "in", "+15550001", long))
+        val e = DaySync.buildEntry(log.readSegment(log.localDate(System.currentTimeMillis())), "S1", "1", nameOf = { "Coach Lee" })!!
+        assertEquals(long, (e["messages"] as List<*>)[0].asMap()["body"])
+        assertEquals("Coach Lee", (e["contacts"] as List<*>)[0].asMap()["name"])
+        assertEquals("Coach Lee", (e["top"] as List<*>)[0].asMap()["label"])
+        // only a pathological single body is cut, by UTF-8 bytes, on a character boundary
+        val huge = "\uD83D\uDE00".repeat(30_000)                           // 120,000 bytes
+        val cut = DaySync.cutUtf8(huge, DaySync.MAX_BODY_BYTES)
+        assertEquals(DaySync.MAX_BODY_BYTES, DaySync.utf8(cut)); assertEquals(0, cut.length % 2)
+    }
+
     @Test fun wireIsCutToFitAndBodiesCapped() {
         val log = SecureLog(tmp(), key)
         val big = "\uD83D\uDE00".repeat(2500)   // 5,000 chars, 10,000 UTF-8 bytes
         repeat(400) { log.append("message", msg("S1", "in", "+1555000${it % 9}", big)) }
         val e = DaySync.buildEntry(log.readSegment(log.localDate(System.currentTimeMillis())), "S1", "1")!!
         val first = (e["messages"] as List<*>)[0].asMap()
-        assertEquals(DaySync.MAX_BODY, (first["body"] as String).length); assertEquals(true, first["bodyTruncated"])
+        assertEquals(big, first["body"]); assertEquals(false, first["bodyTruncated"]) // full text, no character cap
         // 400 x 2000 chars x 2 bytes/char ~ 1.6 MB of UTF-8 -> cut to the byte cap, not a character count
         assertFalse(e["messagesTruncated"] as Boolean)
         val wire = DaySync.toWire("i", Instant.now(), e)

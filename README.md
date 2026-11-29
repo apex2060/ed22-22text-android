@@ -6,7 +6,7 @@
 
 - **The kiosk says who the child is.** 22 Text asks the kiosk on start, when the conversation list opens, before logging each message (if the last answer is over a minute old) and every 15 minutes (`KioskLink`, generic app bridge `content://org.ed22.kiosk.apps`, method `status` -> `{signedIn, studentId}`). Every logged message carries that `studentId` (studentId only, never childId). If there's no kiosk or nobody is signed in, the message has no student and stays local only. The managed `student_id` is the fallback.
 - **Each day goes through the kiosk.** One entry per child per local day is handed over with `putDay {studentId, date, doc}`. That happens at most every 15 minutes, plus right away for a flagged picture or an emergency text. The kiosk writes it to `students/{studentId}/team/portfolio/activity/22text:{YYYY-MM-DD}` under `installs.{installId}`, and adds the base fields, `dedupeKey 'tool:app:org.ed22.text22:{date}'`, `source.ref.toolId 'app:org.ed22.text22'` and the rolled summary/metrics. A day stays queued until the kiosk answers `ok`. `denied` is logged and not retried. Unchanged days aren't re-sent. See **REPORTING-SPEC.md** for the contract.
-- **Both sides check each other.** 22 Text only talks to the provider if it belongs to `org.ed22.kiosk` signed with the Little Explorer release cert (`20b1728d…c549`). The kiosk only answers packages in its registry (`AppBridgePlan.TOOLS`) signed with their pinned cert. 22 Text's cert gets pinned there once its release key exists.
+- **Both sides check each other.** 22 Text only talks to the provider if it belongs to `org.ed22.kiosk` signed with the Little Explorer release cert (`20b1728d…c549`). The kiosk only answers packages in its registry (`AppBridgePlan.TOOLS`) signed with their pinned cert. 22 Text's release cert (`1f2cdf9b…4cda`) is pinned there (PR #29).
 - **No banner, no intro, no "what is recorded" dialog.** Parents see the day in Ed22 (/me Activity).
 - **Picture checks stay on the phone.** Only flagged pictures are listed, as metadata inside the day entry (type, size, dHash, explicit/suggestive, action). Entries are capped at 600 KB (UTF-8), and pixel-like strings in text (`data:…/`, `blob:`, `;base64,`) are neutralised. The files themselves are never sent. There's no separate filterCheck call (yet).
 - **Direct reporting is off by default.** The original direct upload to `report_endpoint` (every message plus a daily summary, signed with `device_token`) only runs when IT sets a managed `device_token`.
@@ -147,6 +147,6 @@ app/src/main/java/org/ed22/text22/
 
 ## Status
 
-- **Core:** 15 unit tests pass (MMS PDU, direct uploads, daily summary, code redaction, tamper-evident log, and the kiosk day hand-off).
+- **Core:** 16 unit tests pass (MMS PDU, direct uploads, daily summary, code redaction, tamper-evident log, and the kiosk day hand-off).
 - **Android layer:** compiles, and a debug APK builds. It hasn't run on a phone yet. The original code had never been compiled; the first build turned up one bug (the argument order of `MessageRecord`), which is now fixed.
-- **Kiosk side:** the generic bridge is ed22-kiosk PR #29 (not merged). It refuses 22 Text until 22 Text's release cert is pinned.
+- **Kiosk side:** the generic bridge, and making 22 Text the default SMS app, are in ed22-kiosk PR #29 (not merged). 22 Text's release cert (`1f2cdf9b…4cda`, alias `ed22text`) is pinned there.

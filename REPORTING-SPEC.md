@@ -1,10 +1,16 @@
 # 22 Text reporting contract (draft for Little Explorer). Ryan t649u: "adapted and integrated in similar fashion to the '22 Web'. In reporting - coordinate reporting with Little Explorer"
 
-Status: **draft, revision 2.** This revision applies Little Explorer's review (`/workspace/ed22/text22/spec-review.md`, items 1-7).
+Status: **draft, revision 3.**
 
-- The app side is 22 Text 1.0 (local build only). The kiosk side is ed22-kiosk PR #29 (draft, not merged). Both implement exactly this.
-- Nothing is live yet.
-- **Remaining blocker:** 22 Text has no release key yet, because publishing isn't approved. The kiosk's pinned cert for `org.ed22.text22` is empty, so the bridge refuses 22 Text until it's set.
+- Revision 2 applied Little Explorer's review (`/workspace/ed22/text22/spec-review.md`, items 1-7).
+- Revision 3 applies Ryan's answers on the 22 Text card (t650s3055):
+  - full message text goes to Ed22;
+  - contact names are sent;
+  - the kiosk makes 22 Text the default SMS app and disables the stock SMS app;
+  - publishing is set up.
+- The app lives in the private repo `apex2060/ed22-22text-android`; the kiosk side is ed22-kiosk PR #29 (draft). Both implement exactly this.
+- The release key exists (alias `ed22text`, cert SHA-256 `1f2cdf9bd14d4e3a0c72521f13d9b4d2d64e7e09aced682987f43b1381474cda`), and that cert is pinned in PR #29.
+- **Nothing is live yet.** The remaining step is Ryan's "ship": merge PR #29 (new kiosk build) and merge the 22 Text PR to main (first 22 Text release).
 
 App: **22 Text**, package `org.ed22.text22`, an SMS/MMS app (the default SMS app on the phone). It has no login. The Little Explorer kiosk supplies the active `studentId` (never childId) and writes the data as its signed-in account.
 
@@ -40,11 +46,11 @@ On EVERY write, also:
   platform: 'android', appVersion: '1.0.N',
   metrics: { messages, received, sent, sms, mms, failed, blocked, hidden, reported, flagged, emergency },   // numbers, full-day counts
   top: [ {label, n} ],             // roll input only: label = contact name, else the number (ALWAYS a non-empty string); n ALWAYS a number. Max 50.
-  contacts: [ {address, name|null, received, sent} ],   // max 50, most messages first. The only place names appear.
+  contacts: [ {address, name|null, received, sent} ],   // max 50, most messages first. Names from the child's phone contacts (Ryan: names are sent). The only place names appear besides top labels.
   messages: [                      // newest first, max 500, cut oldest-first to the byte caps (section 2)
     { at: ISO, logSeq, direction: 'in'|'out', transport: 'sms'|'mms',
       from: '+1555…'|null, to: ['+1555…'],
-      body: '…' (max 2,000 characters), bodyTruncated: bool,
+      body: '…' (FULL text; only a single body over 100,000 UTF-8 bytes is cut), bodyTruncated: bool,
       status: 'received'|'queued'|'sent'|'delivered'|'failed'|'send_blocked',
       emergency: bool, codesRedacted: bool,
       attachments: [ {contentType, sizeBytes, dHash, explicit, suggestive, action} ] }   // ONLY flagged attachments
@@ -77,7 +83,7 @@ On EVERY write, also:
 | Kiosk: one putDay wire | **700,000 bytes** | `denied` `too_large`, never retried |
 | Kiosk: the whole merged doc, checked inside the transaction | **800,000 bytes** (the same as filterCheck's `maxBytes`) | The kiosk drops **this install's oldest** messages until the doc fits and sets `messagesTruncated: true`. `metrics` stay the app's full counts, so totals and summary stay true. If it can't fit even with no messages (other installs fill the doc): `denied` `too_large` |
 
-- Bodies are capped at 2,000 characters and the list at 500 messages.
+- Message text is sent in full (Ryan). The only per-body limit is 100,000 UTF-8 bytes against a pathological message (`bodyTruncated: true`; real SMS/MMS text never gets near it). The list is capped at 500 messages. The byte caps above still apply, and the no-pixels rule still applies to the text.
 - A typical day (about 150 messages at about 300 bytes each, roughly 45 KB) never reaches the caps.
 - An oversized write is never an endless retry. Every size failure is `denied`, which 22 Text never retries. A Firestore `INVALID_ARGUMENT` (doc too big) is also mapped to `denied`. The same unchanged day is retried at most 20 times on `error`.
 
@@ -135,13 +141,19 @@ roll = e=>{
 - **Lost day when the device's parent isn't on that child's team.**
   - The kiosk writes as the parent who set up the device (an explorerAuth token for that parent's uid). If that uid isn't in `students/{sid}.team`, the write fails with `permission_denied`.
   - The kiosk answers `denied` and 22 Text never retries, so **that child's day is not reported and is lost from Ed22.** It stays in the phone's local log for 183 days.
+- **Default SMS app (kiosk, PR #29):** when 22 Text is installed AND verified (package `org.ed22.text22` signed with the pinned cert above), the kiosk (device owner) makes it the default SMS app. Only after Android confirms 22 Text holds the role does it hide (disable) the stock SMS apps: Google Messages, Samsung Messages, AOSP Messaging/MMS and other known stock apps, plus whatever app held the role before. If 22 Text is missing, unverified or the role change fails, nothing is hidden and anything the kiosk hid earlier is shown again, so the phone can always text. Reported as `status.sms`.
 - **Optional, not built:** a `cloud/textFlag`-style alert endpoint for parent pushes on hidden or blocked pictures (metadata only, kiosk JWT + `X-Ed22-Device`, its own `flags.*`, the same roll and vectors). It isn't needed for v1.
 
-## 5. Open questions for Ryan
+## 5. Decisions and open questions
 
-1. **Text from other people:** store message bodies at all? (Little Explorer is asking Ryan.) If yes, the view shows contacts first and text only on tap.
-2. **Phones vs tablets:** does Little Explorer run on these SIM phones? Should the kiosk (device owner) make 22 Text the default SMS app and disable Google/Samsung Messages?
-3. **Contact names** from the child's phone, or numbers only? Names appear in `summary`, which every team member can see.
-4. **Parents-only reading** would need a general rules change (section 4).
-5. **Retention:** should `22text:*` docs expire? There's no auto-delete for activity docs today.
-6. **Publishing:** approve a 22 Text release key, so the kiosk can pin its cert and PR #29 can merge.
+Decided by Ryan (t650s3055):
+
+- Full message text goes to Ed22.
+- Contact names are sent (not numbers only).
+- The kiosk makes 22 Text the default SMS app and disables the stock SMS app(s).
+- Publishing is set up (private repo, release key, CI).
+
+Still open:
+
+1. **Parents-only reading** would need a general rules change (section 4). Today every team member can read activity, including texts.
+2. **Retention:** should `22text:*` docs expire? There's no auto-delete for activity docs today.

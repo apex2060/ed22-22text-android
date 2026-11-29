@@ -53,7 +53,23 @@ class DaySync(
         const val TOOL_ID = "app:$PKG"
         const val DOC_PREFIX = "22text"
         const val MAX_MESSAGES = 500
-        const val MAX_BODY = 2000
+        /**
+         * Full message text is reported (Ryan t650s3055). Only a pathological single body over this many UTF-8 bytes is cut
+         * (bodyTruncated: true) so one message can't take the whole 600 KB entry; real SMS/MMS text never gets near it.
+         */
+        const val MAX_BODY_BYTES = 100_000
+
+        /** [s] cut to at most [max] UTF-8 bytes, never splitting a character. */
+        fun cutUtf8(s: String, max: Int): String {
+            if (utf8(s) <= max) return s
+            var n = 0; var i = 0
+            while (i < s.length) {
+                val cp = s.codePointAt(i); val b = when { cp < 0x80 -> 1; cp < 0x800 -> 2; cp < 0x10000 -> 3; else -> 4 }
+                if (n + b > max) break
+                n += b; i += Character.charCount(cp)
+            }
+            return s.substring(0, i)
+        }
         const val MAX_CONTACTS = 50
         const val MAX_ATTEMPTS = 20
         /** One install's entry, in UTF-8 bytes (kiosk: wire <= 700 KB, whole doc <= 800 KB, trimmed oldest-first there). */
@@ -123,7 +139,7 @@ class DaySync(
                         "logSeq" to e.seq,
                         "direction" to d["direction"], "transport" to d["transport"],
                         "from" to d["from"], "to" to d["to"],
-                        "body" to body?.take(MAX_BODY), "bodyTruncated" to ((body?.length ?: 0) > MAX_BODY),
+                        "body" to body?.let { cutUtf8(it, MAX_BODY_BYTES) }, "bodyTruncated" to (body != null && utf8(body) > MAX_BODY_BYTES),
                         "status" to status, "emergency" to (d["emergency"] == true), "codesRedacted" to (d["codesRedacted"] == true),
                         "attachments" to flaggedAtts.map(::att), // only flagged ones; unflagged pictures are counted in metrics.mms
                     )
