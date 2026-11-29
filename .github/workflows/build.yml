@@ -1,0 +1,99 @@
+name: Build APK
+
+# Every push to main builds a release-signed APK and publishes it as a GitHub Release
+# (tag build-<versionCode>) with the APK, its .sha256 and update.json. Mirrors ed22-kiosk's workflow.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  VERSION_CODE_OFFSET: 0
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Version
+        run: |
+          code=$((GITHUB_RUN_NUMBER + VERSION_CODE_OFFSET))
+          base=$(grep '^text22.versionBase=' gradle.properties | cut -d= -f2)
+          echo "TEXT22_VERSION_CODE=$code" >> "$GITHUB_ENV"
+          echo "TEXT22_VERSION_NAME=$base.$code" >> "$GITHUB_ENV"
+
+      # Pinned upstream model (GantMan/nsfw_model 1.2.0); zip and .tflite SHA-256 are checked.
+      - name: Fetch NSFW model
+        run: ./scripts/fetch_model.sh
+
+      - name: Restore signing key
+        env:
+          KS: ${{ secrets.ED22_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "ED22_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "TEXT22_SIGNED=true" >> "$GITHUB_ENV"
+          else
+            echo "::warning::ED22_KEYSTORE_B64 is not set, so this APK is debug-signed and will not be published."
+          fi
+
+      - name: Unit tests
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon :app:testDebugUnitTest
+
+      - name: Build
+        env:
+          ED22_KEYSTORE_PASSWORD: ${{ secrets.ED22_KEYSTORE_PASSWORD }}
+          ED22_KEY_ALIAS: ${{ secrets.ED22_KEY_ALIAS }}
+          ED22_KEY_PASSWORD: ${{ secrets.ED22_KEY_PASSWORD }}
+        run: |
+          ./gradlew --no-daemon :app:assembleRelease
+          rm -f "$RUNNER_TEMP/release.jks"
+          mkdir -p public
+          apk="ed22-22text-$TEXT22_VERSION_CODE.apk"
+          cp app/build/outputs/apk/release/app-release.apk "public/$apk"
+          cp "public/$apk" ed22-22text.apk
+          sha=$(sha256sum "public/$apk" | cut -d' ' -f1)
+          echo "$sha  $apk" > "public/$apk.sha256"
+          echo "$sha  ed22-22text.apk" > ed22-22text.apk.sha256
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/build-$TEXT22_VERSION_CODE/$apk"
+          jq -n --argjson code "$TEXT22_VERSION_CODE" --arg name "$TEXT22_VERSION_NAME" --arg url "$url" --arg sha "$sha" \
+            --arg pkg "org.ed22.text22" '{package: $pkg, versionCode: $code, versionName: $name, url: $url, sha256: $sha}' > public/update.json
+          cat public/update.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ed22-22text-apk
+          path: |
+            ed22-22text.apk
+            public/
+
+      - name: Publish release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && env.TEXT22_SIGNED == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ env.TEXT22_VERSION_CODE }}
+          name: 22 Text for Android ${{ env.TEXT22_VERSION_NAME }}
+          target_commitish: ${{ github.sha }}
+          make_latest: 'true'
+          files: |
+            ed22-22text.apk
+            ed22-22text.apk.sha256
+            public/ed22-22text-${{ env.TEXT22_VERSION_CODE }}.apk
+            public/ed22-22text-${{ env.TEXT22_VERSION_CODE }}.apk.sha256
+            public/update.json

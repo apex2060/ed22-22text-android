@@ -32,7 +32,6 @@ data class MessageRecord(
     val from: String?,            // sender (null for outgoing = this device)
     val to: List<String>,         // recipients (for incoming group MMS: the other members)
     val body: String?,
-    val subject: String? = null,
     val sentAt: Long,             // when the message was sent (sender's clock for incoming)
     val subscriptionId: Int? = null,
     val threadId: Long? = null,
@@ -41,6 +40,7 @@ data class MessageRecord(
     val codesRedacted: Boolean = false,
     val emergency: Boolean = false,
     val providerUri: String? = null,
+    val subject: String? = null,
 ) {
     fun toMap(): Map<String, Any?> = mapOf(
         "direction" to direction, "transport" to transport, "from" to from, "to" to to, "body" to body,

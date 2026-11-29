@@ -14,8 +14,9 @@ android {
         applicationId = "org.ed22.text22"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        // CI sets these (versionCode = workflow run number); local builds use 1 / "<base>.0-local".
+        versionCode = System.getenv("TEXT22_VERSION_CODE")?.toIntOrNull() ?: 1
+        versionName = System.getenv("TEXT22_VERSION_NAME") ?: "${project.property("text22.versionBase")}.0-local"
     }
 
     signingConfigs {
@@ -60,6 +61,6 @@ dependencies {
 tasks.configureEach {
     if (name == "preReleaseBuild") doFirst {
         if (!modelFile.exists() && !project.hasProperty("allowNoModel"))
-            throw GradleException("Missing ${modelFile.name}. Run scripts/convert_model.py (see README) or pass -PallowNoModel.")
+            throw GradleException("Missing ${modelFile.name}. Run scripts/fetch_model.sh (see README) or pass -PallowNoModel.")
     }
 }

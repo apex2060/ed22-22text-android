@@ -20,11 +20,13 @@ class Recorder(private val app: Ed22TextApp) {
     fun record(rec: MessageRecord): Long {
         val (body, redacted) = if (app.config.redactCodes) Redactor.redactCodes(rec.body) else rec.body to false
         val emergency = Phone.isEmergency(rec.from) || rec.to.any { Phone.isEmergency(it) }
+        // The child using the device when the message is sent/received (studentId only; "" = stays local only).
+        KioskLink.current(app)
         val seq = app.log.append("message", rec.copy(
             from = rec.from?.let(Phone::normalize),
             to = rec.to.map(Phone::normalize),
             body = body, codesRedacted = redacted, emergency = emergency,
-        ).toMap())
+        ).toMap() + ("studentId" to app.studentId))
         app.uploadSoon()
         return seq
     }

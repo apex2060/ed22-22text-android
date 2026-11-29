@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">22Text</string>
+    <string name="app_name">22 Text</string>
     <string name="new_message">New message</string>
     <string name="to_hint">To: phone numbers, separated by commas</string>
     <string name="message_hint">Text message</string>
@@ -9,10 +9,8 @@
     <string name="remove_attachment">Remove attachment</string>
     <string name="back">Back</string>
     <string name="switch_sim">Switch SIM</string>
-    <string name="banner">Messages on this phone are shared with Ed22. Tap to learn more.</string>
-    <string name="transparency_title">What 22Text records</string>
-    <string name="default_title">22Text isn\'t your messaging app</string>
-    <string name="default_body">Texts won\'t arrive in 22Text until it\'s set as the default messaging app.</string>
+    <string name="default_title">22 Text isn\'t your messaging app</string>
+    <string name="default_body">Texts won\'t arrive in 22 Text until it\'s set as the default messaging app.</string>
     <string name="make_default">Make default</string>
     <string name="no_conversations">No conversations yet</string>
     <string name="unknown_sender">Unknown sender</string>
@@ -32,13 +30,13 @@
     <string name="r_report_endpoint_t" formatted="false">Report endpoint</string>
     <string name="r_report_endpoint_d" formatted="false">HTTPS URL that receives all messages and the daily summary</string>
     <string name="r_device_token_t" formatted="false">Device token</string>
-    <string name="r_device_token_d" formatted="false">Per-device token sent as a Bearer token and used to sign reports</string>
+    <string name="r_device_token_d" formatted="false">Optional. Turns on direct reporting to the report endpoint (off by default; the Little Explorer kiosk is the normal path)</string>
     <string name="r_device_id_t" formatted="false">Device ID</string>
     <string name="r_device_id_d" formatted="false">Asset tag or device name</string>
     <string name="r_school_id_t" formatted="false">School ID</string>
     <string name="r_school_id_d" formatted="false">Ed22 school identifier</string>
     <string name="r_student_id_t" formatted="false">Student ID</string>
-    <string name="r_student_id_d" formatted="false">Optional student identifier</string>
+    <string name="r_student_id_d" formatted="false">Fallback student ID when there is no Little Explorer kiosk</string>
     <string name="r_retention_days_t" formatted="false">Log retention (days)</string>
     <string name="r_retention_days_d" formatted="false">Rolling retention of the on-device log</string>
     <string name="r_upload_interval_min_t" formatted="false">Upload interval (minutes)</string>

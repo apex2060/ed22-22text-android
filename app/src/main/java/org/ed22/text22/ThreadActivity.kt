@@ -71,7 +71,6 @@ class ThreadActivity : AppCompatActivity() {
         list.adapter = adapter
 
         findViewById<ImageButton>(R.id.back).setOnClickListener { finish() }
-        findViewById<View>(R.id.banner).setOnClickListener { showTransparency(this, app) }
         findViewById<ImageButton>(R.id.attach).setOnClickListener {
             picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
         }

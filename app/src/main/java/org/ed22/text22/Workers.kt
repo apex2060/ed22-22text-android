@@ -30,7 +30,37 @@ object Http {
     }
 }
 
-/** Uploads every new message (text and metadata) to the Ed22 endpoint. */
+/** Hands queued per-child days to the Little Explorer kiosk, which writes them. Unacknowledged days stay queued. */
+class DaySyncWorker(ctx: Context, p: WorkerParameters) : Worker(ctx, p) {
+    override fun doWork(): Result {
+        val app = applicationContext as Ed22TextApp
+        app.refreshChild()
+        if (!KioskLink.last.signedIn) return Result.success() // stays queued in the log until the kiosk is there and signed in
+        val r = app.daySync.flush()
+        if (r.uploaded + r.failed + r.denied > 0)
+            app.log.append("day_handoff", mapOf("uploaded" to r.uploaded, "failed" to r.failed, "denied" to r.denied, "queued" to r.queued))
+        return if (r.offline || r.failed > 0) Result.retry() else Result.success()
+    }
+
+    companion object {
+        // No network constraint: the hand-off is on-device IPC; the kiosk does the network part.
+        fun schedule(ctx: Context) {
+            WorkManager.getInstance(ctx).enqueueUniquePeriodicWork(
+                "ed22-day-sync", androidx.work.ExistingPeriodicWorkPolicy.UPDATE,
+                androidx.work.PeriodicWorkRequestBuilder<DaySyncWorker>(15, TimeUnit.MINUTES).build(),
+            )
+        }
+        fun kick(ctx: Context) {
+            WorkManager.getInstance(ctx).enqueueUniqueWork(
+                "ed22-day-sync-now", androidx.work.ExistingWorkPolicy.REPLACE,
+                OneTimeWorkRequestBuilder<DaySyncWorker>().setInitialDelay(10, TimeUnit.SECONDS)
+                    .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 60, TimeUnit.SECONDS).build(),
+            )
+        }
+    }
+}
+
+/** Managed (MDM device_token) only: uploads every new message (text and metadata) to the Ed22 endpoint. */
 class MessageUploadWorker(ctx: Context, p: WorkerParameters) : Worker(ctx, p) {
     override fun doWork(): Result = if ((applicationContext as Ed22TextApp).uploader.run()) Result.success() else Result.retry()
 }
