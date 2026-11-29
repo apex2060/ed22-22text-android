@@ -75,15 +75,20 @@ roll = e=>{
 
 ## 4. The message docs (createdBy parent only)
 
-Built by 22 Text; the kiosk adds `by` (its uid) and `updatedOn` (server time) and turns `at` into a Timestamp. Each is a full replace, so a status change rewrites the doc.
+Built by 22 Text; the kiosk adds `by` (its uid), `updatedOn` (server time) and `expireAt`, and turns `at` into a Timestamp. Each is a full replace, so a status change rewrites the doc.
 
 ```js
 { v: 1, studentId, date: 'YYYY-MM-DD', at: Timestamp, installId, logSeq,
   dir: 'in'|'out', contact: { name: 'Mom'|null, number: '+1555…' }, others: ['+1555…'],   // others: the other numbers of a group text, else []
   text: '…' (max 2,000 characters; sign-in codes already [code]), textTruncated: bool, codesRedacted: bool,
   status: 'received'|'queued'|'sent'|'delivered'|'failed'|'send_blocked', emergency: bool,
-  attachments: [ { type: 'image/jpeg', size: 123456, dHash, explicit, suggestive, action: 'hidden'|'send_blocked'|'reported'|null, ref } ] }
+  attachments: [ { type: 'image/jpeg', size: 123456, dHash, explicit, suggestive, action: 'hidden'|'send_blocked'|'reported'|null, ref } ],
+  by, updatedOn,                       // added by the kiosk
+  expireAt: Timestamp }                // added by the kiosk: at + 45 days
 ```
+
+- **Expiry (Ryan, Nov 29: "And yes, expire in 45 days"):** the kiosk writes `expireAt` = the message's `at` + 45 days (exact to the millisecond) on every message doc, as a Firestore Timestamp. An `expireAt` sent by the app is ignored. A resend (status change) recomputes the same value, since `at` doesn't change. Day rows never get `expireAt` and don't expire.
+  - Deletion needs a Firestore TTL policy on the `messages` collection group, field `expireAt` (set up by Grok Bot, not by the kiosk). TTL deletes usually happen within about a day after `expireAt`, not at the exact moment.
 
 - `contact` is the sender for incoming texts and the first recipient for outgoing ones. `name` comes from the child's phone contacts (Ryan: names are sent), else null.
 - `status` is the latest known status (later `message_status` events are folded in by provider URI).
@@ -155,10 +160,11 @@ Decided by Ryan:
 - The kiosk makes 22 Text the default SMS app and disables the stock SMS app(s) (t650s3055).
 - Publishing is set up: private repo, release key, CI (t650s3055).
 - Details are createdBy-parent-only; the day row is team-visible like other activity (t653u, t654u).
+- Message docs expire 45 days after the message (Nov 29: "And yes, expire in 45 days").
 
 Still open:
 
 1. **Deploy the `private/` rule** (section 4), pending Ryan's approval with Little Explorer. Until then message docs are held on the phone (section 5).
-2. **Retention:** neither the day row nor the message docs expire. Deleting a day row doesn't delete its messages, which live at a different path.
+2. **Retention:** message docs carry `expireAt` (`at` + 45 days, Ryan) and are deleted once the TTL policy on `messages`.`expireAt` is in place (Grok Bot). Day rows don't expire, so a day row's flags can point to messages that are gone after 45 days; the view should say "no longer kept" for those.
 3. **Text categories:** only `emergency` exists for texts. A text classifier ("questionable text") would add `why` values.
 4. **Group texts** are grouped under `contact` and marked "group text"; v1 doesn't show `others`.
