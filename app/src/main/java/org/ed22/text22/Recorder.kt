@@ -28,6 +28,8 @@ class Recorder(private val app: Ed22TextApp) {
             body = body, codesRedacted = redacted, emergency = emergency,
         ).toMap() + ("studentId" to app.studentId))
         app.uploadSoon()
+        // Day hand-off cadence: the 15-minute periodic job, plus right away for a flagged picture or an emergency text.
+        if (emergency || rec.attachments.any { it.action != null }) DaySyncWorker.kick(app)
         return seq
     }
 

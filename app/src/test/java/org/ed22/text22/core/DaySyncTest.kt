@@ -38,10 +38,15 @@ class DaySyncTest {
         val msgs = e["messages"] as List<*>
         assertEquals(listOf("pic", "hey", "hi"), msgs.map { it.asMap()["body"] }) // newest first, S1 only
         assertEquals("delivered", msgs[1].asMap()["status"])
-        assertEquals(mapOf("+15550001" to "Mom"), msgs[1].asMap()["names"])
-        // attachments: metadata only, never bytes / names / providers
-        assertEquals(setOf("contentType", "sizeBytes", "sha256", "dHash", "scores", "action"), (msgs[0].asMap()["attachments"] as List<*>)[0].asMap().keys)
+        assertFalse(msgs[1].asMap().containsKey("names"))                    // names live in contacts[] only
+        // flagged attachments only, metadata only: no bytes, no SHA-256, no raw scores
+        val a = (msgs[0].asMap()["attachments"] as List<*>)[0].asMap()
+        assertEquals(setOf("contentType", "sizeBytes", "dHash", "explicit", "suggestive", "action"), a.keys)
+        assertEquals(0.9, a["explicit"]); assertEquals("hidden", a["action"])
+        assertEquals("Mom", (e["contacts"] as List<*>)[0].asMap()["name"])
         assertEquals("Mom", (e["top"] as List<*>)[0].asMap()["label"]); assertEquals(2L, (e["top"] as List<*>)[0].asMap()["n"])
+        assertEquals("+15550003", (e["top"] as List<*>)[1].asMap()["label"]) // no name -> the number (always a string)
+        assertTrue((e["top"] as List<*>).all { it.asMap()["label"] is String && it.asMap()["n"] is Number })
         assertNull(DaySync.buildEntry(log.readSegment(today), "S9", "1"))
     }
 
@@ -76,17 +81,38 @@ class DaySyncTest {
         assertEquals("students/S1/team/portfolio/activity/22text:2026-11-29", DaySync.path("S1", "2026-11-29"))
     }
 
+    @Test fun unflaggedPicturesAreCountedNotListed() {
+        val log = SecureLog(tmp(), key)
+        log.append("message", msg("S1", "in", "+15550001", "pic", att = listOf(AttachmentInfo("image/jpeg", 10, "abc", "d1", mapOf("porn" to 0.01), null))))
+        val e = DaySync.buildEntry(log.readSegment(log.localDate(System.currentTimeMillis())), "S1", "1")!!
+        assertEquals(emptyList<Any>(), (e["messages"] as List<*>)[0].asMap()["attachments"])
+        assertEquals(1L, e["metrics"].asMap()["mms"]); assertEquals(0L, e["metrics"].asMap()["flagged"])
+    }
+
+    @Test fun pixelLikeStringsInUserTextAreNeutralised() {
+        assertEquals("see data :image/png and blob : and x; base64,AA", DaySync.safe("see data:image/png and blob: and x;base64,AA"))
+        assertEquals("my data: 5GB left", DaySync.safe("my data: 5GB left"))
+        val log = SecureLog(tmp(), key)
+        log.append("message", msg("S1", "in", "+15550001", "DATA:text/html,hi blob:https://x"))
+        val sync = DaySync(log, File(tmp(), "s.json"), { _, _, _ -> DaySync.Ack(true) }, { true }, installId = "i")
+        val wire = sync.pending().single().third
+        assertFalse(Regex("(?i)data:[a-z0-9.+-]+/|blob:|;base64,").containsMatchIn(wire))
+    }
+
     @Test fun wireIsCutToFitAndBodiesCapped() {
         val log = SecureLog(tmp(), key)
-        val big = "x".repeat(5000)
+        val big = "\uD83D\uDE00".repeat(2500)   // 5,000 chars, 10,000 UTF-8 bytes
         repeat(400) { log.append("message", msg("S1", "in", "+1555000${it % 9}", big)) }
         val e = DaySync.buildEntry(log.readSegment(log.localDate(System.currentTimeMillis())), "S1", "1")!!
         val first = (e["messages"] as List<*>)[0].asMap()
         assertEquals(DaySync.MAX_BODY, (first["body"] as String).length); assertEquals(true, first["bodyTruncated"])
+        // 400 x 2000 chars x 2 bytes/char ~ 1.6 MB of UTF-8 -> cut to the byte cap, not a character count
         assertFalse(e["messagesTruncated"] as Boolean)
         val wire = DaySync.toWire("i", Instant.now(), e)
-        assertTrue(wire.length <= DaySync.MAX_WIRE_CHARS)
         val back = Json.parseObject(wire)["entry"].asMap()
+        assertTrue(DaySync.utf8(Json.encode(back)) <= DaySync.MAX_ENTRY_BYTES)
+        assertTrue(DaySync.utf8(wire) <= 700_000)
+        assertTrue((back["messages"] as List<*>).size in 1 until 400)       // the oldest were dropped, newest kept
         assertEquals(true, back["messagesTruncated"]); assertEquals(400L, back["metrics"].asMap()["messages"])
     }
 }

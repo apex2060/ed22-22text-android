@@ -128,8 +128,7 @@ class Ed22TextApp : Application() {
         val wm = WorkManager.getInstance(this)
         DaySyncWorker.schedule(this)
         if (!directReporting) {
-            wm.cancelUniqueWork("ed22-upload"); wm.cancelUniqueWork("ed22-daily")
-            uploadSoon(); return
+            wm.cancelUniqueWork("ed22-upload"); wm.cancelUniqueWork("ed22-daily"); return
         }
         wm.enqueueUniquePeriodicWork("ed22-upload", ExistingPeriodicWorkPolicy.UPDATE,
             PeriodicWorkRequestBuilder<MessageUploadWorker>(config.uploadIntervalMin.toLong(), TimeUnit.MINUTES).setConstraints(net).build())
@@ -140,8 +139,7 @@ class Ed22TextApp : Application() {
 
     /** Uploads new messages shortly after they're logged (batched by a short delay). */
     fun uploadSoon() {
-        DaySyncWorker.kick(this)
-        if (!directReporting) return
+        if (!directReporting) return // kiosk hand-off: DaySyncWorker every 15 minutes (+ right away on a flag, see Recorder)
         WorkManager.getInstance(this).enqueueUniqueWork("ed22-upload-now", ExistingWorkPolicy.KEEP,
             OneTimeWorkRequestBuilder<MessageUploadWorker>().setConstraints(net).setInitialDelay(10, TimeUnit.SECONDS).build())
     }

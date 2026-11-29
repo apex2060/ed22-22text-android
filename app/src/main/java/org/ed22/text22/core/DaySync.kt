@@ -56,15 +56,33 @@ class DaySync(
         const val MAX_BODY = 2000
         const val MAX_CONTACTS = 50
         const val MAX_ATTEMPTS = 20
-        /** Keep one install's entry well under Firestore's 1 MiB doc limit (the kiosk refuses > 900k chars). */
-        const val MAX_WIRE_CHARS = 600_000
+        /** One install's entry, in UTF-8 bytes (kiosk: wire <= 700 KB, whole doc <= 800 KB, trimmed oldest-first there). */
+        const val MAX_ENTRY_BYTES = 600_000
+
+        /** The kiosk bridge refuses any wire containing these (no-pixels rule); user text is neutralised so a day isn't lost. */
+        private val NO_PIXELS = Regex("(?i)(data):([a-z0-9.+-]+/)|(blob):|;(base64),")
+        fun safe(s: String?): String? = s?.replace(NO_PIXELS) { m ->
+            val g = m.groupValues
+            when {
+                g[1].isNotEmpty() -> "${g[1]} :${g[2]}"
+                g[3].isNotEmpty() -> "${g[3]} :"
+                else -> "; ${g[4]},"
+            }
+        }
+
+        fun utf8(s: String): Int = s.toByteArray(Charsets.UTF_8).size
 
         fun docId(date: String) = "$DOC_PREFIX:$date"
         fun path(studentId: String, date: String) = "students/$studentId/team/portfolio/activity/${docId(date)}"
 
+        private fun r3(d: Double) = Math.round(d * 1000) / 1000.0
+
+        /** A flagged attachment as reported: metadata only (no file, no SHA-256, no raw scores); 22 Web's explicit/suggestive pair. */
         private fun att(a: Any?): Map<String, Any?> = a.asMap().let { m ->
-            linkedMapOf("contentType" to m["contentType"], "sizeBytes" to m["sizeBytes"], "sha256" to m["sha256"],
-                "dHash" to m["dHash"], "scores" to m["scores"], "action" to m["action"])
+            val sc = m["scores"].asMap()
+            linkedMapOf("contentType" to m["contentType"], "sizeBytes" to m["sizeBytes"], "dHash" to m["dHash"],
+                "explicit" to r3(sc["porn"].asNum() + sc["hentai"].asNum()), "suggestive" to r3(sc["sexy"].asNum()),
+                "action" to m["action"])
         }
 
         /**
@@ -94,21 +112,20 @@ class DaySync(
                 if (status == "failed") failed++
                 if (status == "send_blocked") blocked++
                 if (d["emergency"] == true) emergency++
-                val atts = (d["attachments"] as? List<*>).orEmpty().map(::att)
-                for (a in atts) when (a["action"]) { "hidden", "send_blocked" -> hidden++; "reported" -> reported++ }
+                val flaggedAtts = (d["attachments"] as? List<*>).orEmpty().filter { it.asMap()["action"] != null }
+                for (a in flaggedAtts) when (a.asMap()["action"]) { "hidden", "send_blocked" -> hidden++; "reported" -> reported++ }
                 val peers = if (dirIn) listOfNotNull(d["from"] as? String) else (d["to"] as? List<*>).orEmpty().mapNotNull { it as? String }
                 peers.filter { it.isNotEmpty() }.forEach { contacts.getOrPut(it) { LongArray(2) }[if (dirIn) 0 else 1]++ }
                 if (out.size < MAX_MESSAGES) {
-                    val body = d["body"] as? String
+                    val body = safe(d["body"] as? String)
                     out += linkedMapOf(
                         "at" to Instant.ofEpochMilli(e.ts).toString(),
                         "logSeq" to e.seq,
                         "direction" to d["direction"], "transport" to d["transport"],
                         "from" to d["from"], "to" to d["to"],
-                        "names" to peers.associateWith { nameOf(it) }.filterValues { it != null },
                         "body" to body?.take(MAX_BODY), "bodyTruncated" to ((body?.length ?: 0) > MAX_BODY),
                         "status" to status, "emergency" to (d["emergency"] == true), "codesRedacted" to (d["codesRedacted"] == true),
-                        "attachments" to atts,
+                        "attachments" to flaggedAtts.map(::att), // only flagged ones; unflagged pictures are counted in metrics.mms
                     )
                 }
             }
@@ -121,25 +138,32 @@ class DaySync(
                     "failed" to failed, "blocked" to blocked, "hidden" to hidden, "reported" to reported,
                     "flagged" to (hidden + reported), "emergency" to emergency,
                 ),
-                "top" to contactList.take(MAX_CONTACTS).map { mapOf("label" to (nameOf(it.key) ?: it.key), "n" to it.value[0] + it.value[1]) },
+                // label: always a non-empty string; n: always a number (the kiosk roll skips anything else)
+                "top" to contactList.take(MAX_CONTACTS).map { mapOf("label" to label(nameOf(it.key), it.key), "n" to it.value[0] + it.value[1]) },
                 "contacts" to contactList.take(MAX_CONTACTS).map {
-                    linkedMapOf("address" to it.key, "name" to nameOf(it.key), "received" to it.value[0], "sent" to it.value[1])
+                    linkedMapOf("address" to it.key, "name" to safe(nameOf(it.key)?.trim()?.takeIf { n -> n.isNotEmpty() }),
+                        "received" to it.value[0], "sent" to it.value[1])
                 },
                 "messages" to out,
                 "messagesTruncated" to (msgs.size > out.size),
             )
         }
 
-        /** The putDay wire JSON; the message list is cut (oldest first) until it fits [MAX_WIRE_CHARS]. */
-        fun toWire(installId: String, at: Instant, entry: Map<String, Any?>): String {
-            var e = entry
-            while (true) {
-                val s = Json.encode(linkedMapOf("at" to at.toString(), "installId" to installId, "entry" to e))
-                val msgs = e["messages"] as? List<*> ?: return s
-                if (s.length <= MAX_WIRE_CHARS || msgs.isEmpty()) return s
-                e = e + mapOf("messages" to msgs.take(msgs.size * 3 / 4), "messagesTruncated" to true)
-            }
+        private fun label(name: String?, address: String): String =
+            safe(name?.trim()?.takeIf { it.isNotEmpty() }) ?: address.ifEmpty { "?" }
+
+        /** [entry] with its oldest messages dropped until it is at most [MAX_ENTRY_BYTES] UTF-8 bytes (messagesTruncated set). */
+        fun capEntry(entry: Map<String, Any?>): Map<String, Any?> {
+            var size = utf8(Json.encode(entry)).toLong()
+            if (size <= MAX_ENTRY_BYTES) return entry
+            val msgs = (entry["messages"] as? List<*>).orEmpty().toMutableList()
+            while (size > MAX_ENTRY_BYTES && msgs.isNotEmpty()) size -= utf8(Json.encode(msgs.removeAt(msgs.size - 1))) + 1
+            return LinkedHashMap(entry).apply { put("messages", msgs); put("messagesTruncated", true) }
         }
+
+        /** The putDay wire JSON, with the entry capped at [MAX_ENTRY_BYTES]. */
+        fun toWire(installId: String, at: Instant, entry: Map<String, Any?>): String =
+            Json.encode(linkedMapOf("at" to at.toString(), "installId" to installId, "entry" to capEntry(entry)))
     }
 
     private fun loadState(): MutableMap<String, MutableMap<String, Any?>> = try {

@@ -50,10 +50,11 @@ class DaySyncWorker(ctx: Context, p: WorkerParameters) : Worker(ctx, p) {
                 androidx.work.PeriodicWorkRequestBuilder<DaySyncWorker>(15, TimeUnit.MINUTES).build(),
             )
         }
+        /** Right away (a flagged picture, an emergency text, or a new child); otherwise the periodic job carries the day. */
         fun kick(ctx: Context) {
             WorkManager.getInstance(ctx).enqueueUniqueWork(
                 "ed22-day-sync-now", androidx.work.ExistingWorkPolicy.REPLACE,
-                OneTimeWorkRequestBuilder<DaySyncWorker>().setInitialDelay(10, TimeUnit.SECONDS)
+                OneTimeWorkRequestBuilder<DaySyncWorker>()
                     .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 60, TimeUnit.SECONDS).build(),
             )
         }
