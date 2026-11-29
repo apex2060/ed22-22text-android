@@ -37,8 +37,9 @@ class DaySyncWorker(ctx: Context, p: WorkerParameters) : Worker(ctx, p) {
         app.refreshChild()
         if (!KioskLink.last.signedIn) return Result.success() // stays queued in the log until the kiosk is there and signed in
         val r = app.daySync.flush()
-        if (r.uploaded + r.failed + r.denied > 0)
-            app.log.append("day_handoff", mapOf("uploaded" to r.uploaded, "failed" to r.failed, "denied" to r.denied, "queued" to r.queued))
+        if (r.uploaded + r.failed + r.denied + r.held > 0)
+            app.log.append("day_handoff", mapOf("uploaded" to r.uploaded, "failed" to r.failed, "denied" to r.denied, "queued" to r.queued, "held" to r.held))
+        // held (denied not_creator): the day row is in; the message docs wait for the daily retry, no WorkManager retry loop
         return if (r.offline || r.failed > 0) Result.retry() else Result.success()
     }
 
