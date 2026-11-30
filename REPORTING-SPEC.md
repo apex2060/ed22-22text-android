@@ -9,9 +9,10 @@ Status: **draft, revision 4.**
   - one **day row** per child per day with totals and flags (what was questionable, with a reference), **team-visible like all other activity**, with no names, numbers or text.
 - The app lives in the private repo `apex2060/ed22-22text-android` (PR #1, draft); the kiosk side is ed22-kiosk PR #29 (draft). Both implement exactly this.
 - The release key exists (alias `ed22text`, cert SHA-256 `1f2cdf9bd14d4e3a0c72521f13d9b4d2d64e7e09aced682987f43b1381474cda`), and that cert is pinned in PR #29.
-- **Nothing is live yet.** Ryan's "ship" is still needed: deploy the `private/` rule (section 4, with Little Explorer), merge PR #29 (new kiosk build), and merge the 22 Text PR to main (first 22 Text release).
+- **Shipped Nov 29 (Ryan t659u):** kiosk build-195 (PR #29) and 22 Text 1.0.4 (build-4). Still pending: deploying the `private/` rule (section 4, with Little Explorer) and the `messages`.`expireAt` TTL policy.
+- **Rename (t648u):** the app shows as **Messages**. New day rows get `title:'Messages'` (kiosk); rows already written keep `'22 Text'`, since base fields are only set when a doc is new. Paths, package and itemId are unchanged.
 
-App: **22 Text**, package `org.ed22.text22`, an SMS/MMS app (the default SMS app on the phone). It has no login. The Little Explorer kiosk supplies the active `studentId` (never childId) and writes the data as its signed-in account.
+App: **Messages** (named 22 Text until Ryan's rename, t648u), package `org.ed22.text22`, an SMS/MMS app (the default SMS app on the phone). It has no login. The Little Explorer kiosk supplies the active `studentId` (never childId) and writes the data as its signed-in account.
 
 ## 1. Paths
 
@@ -32,7 +33,7 @@ Written in ONE Firestore transaction (read the whole doc, then set with merge). 
 
 ```
 {v:1, studentId, kind:'progress', source:{addon:'22text', ref:{date, toolId:'app:org.ed22.text22'}},
- planId:null, title:'22 Text', subject:null, tags:[], at, by:<kiosk uid>, byRole:'system', href:null, date}
+ planId:null, title:'Messages', subject:null, tags:[], at, by:<kiosk uid>, byRole:'system', href:null, date}
 ```
 
 On EVERY write: `dedupeKey: 'tool:app:org.ed22.text22:{date}'`, `source`, `summary` + `metrics` rebuilt from the WHOLE doc with section 3, `at` (the later of the stored value and the newest message), `updatedOn` (server time), and:

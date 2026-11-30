@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">22 Text</string>
+    <string name="app_name">Messages</string>
     <string name="new_message">New message</string>
     <string name="to_hint">To: phone numbers, separated by commas</string>
-    <string name="message_hint">Text message</string>
+    <string name="message_hint">Message</string>
     <string name="send">Send</string>
     <string name="attach">Attach picture or video</string>
     <string name="remove_attachment">Remove attachment</string>
     <string name="back">Back</string>
     <string name="switch_sim">Switch SIM</string>
-    <string name="default_title">22 Text isn\'t your messaging app</string>
-    <string name="default_body">Texts won\'t arrive in 22 Text until it\'s set as the default messaging app.</string>
+    <string name="default_title">Messages isn\'t your messaging app</string>
+    <string name="default_body">Messages won\'t arrive until Messages is set as the default messaging app.</string>
     <string name="make_default">Make default</string>
     <string name="no_conversations">No conversations yet</string>
     <string name="unknown_sender">Unknown sender</string>

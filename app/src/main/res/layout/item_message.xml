@@ -5,14 +5,14 @@
     <LinearLayout android:id="@+id/bubble" android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:maxWidth="300dp" android:orientation="vertical" android:padding="10dp">
         <TextView android:id="@+id/sender" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:textColor="#2456D6" android:textSize="12sp" android:textStyle="bold" android:visibility="gone" />
+            android:textColor="@color/accent" android:textSize="12sp" android:textStyle="bold" android:visibility="gone" />
         <ImageView android:id="@+id/image" android:layout_width="240dp" android:layout_height="wrap_content" android:adjustViewBounds="true"
             android:importantForAccessibility="no" android:maxHeight="320dp" android:scaleType="fitCenter" android:visibility="gone" />
         <TextView android:id="@+id/hidden" android:layout_width="wrap_content" android:layout_height="wrap_content" android:drawablePadding="6dp"
-            android:drawableStart="@drawable/ic_shield" android:gravity="center_vertical" android:textColor="#5B6577" android:textStyle="italic" android:visibility="gone" />
+            android:drawableStart="@drawable/ic_shield" android:gravity="center_vertical" android:textColor="@color/on_chrome_muted" android:textStyle="italic" android:visibility="gone" />
         <TextView android:id="@+id/body" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxWidth="280dp" android:autoLink="web|phone"
-            android:textColor="#1D2433" android:textIsSelectable="true" android:textSize="15sp" />
+            android:textColor="@color/on_chrome" android:textIsSelectable="true" android:textSize="15sp" />
         <TextView android:id="@+id/meta" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp"
-            android:textColor="#5B6577" android:textSize="11sp" />
+            android:textColor="@color/on_chrome_muted" android:textSize="11sp" />
     </LinearLayout>
 </LinearLayout>

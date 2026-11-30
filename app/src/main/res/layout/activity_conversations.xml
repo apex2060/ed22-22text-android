@@ -1,23 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:background="#FFFFFF" android:orientation="vertical">
+    android:background="@drawable/bg_fade" android:orientation="vertical">
 
     <TextView android:layout_width="match_parent" android:layout_height="56dp" android:gravity="center_vertical"
-        android:paddingStart="20dp" android:text="@string/app_name" android:textColor="#1D2433" android:textSize="22sp" android:textStyle="bold" />
+        android:paddingStart="20dp" android:text="@string/app_name" android:textColor="@color/on_chrome" android:textSize="22sp" android:textStyle="bold" />
 
 
     <LinearLayout android:id="@+id/defaultCard" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:layout_margin="12dp" android:background="@drawable/card_bg" android:orientation="vertical" android:padding="16dp" android:visibility="gone">
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/default_title" android:textColor="#1D2433" android:textSize="16sp" android:textStyle="bold" />
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="@string/default_body" android:textColor="#5B6577" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/default_title" android:textColor="@color/on_chrome" android:textSize="16sp" android:textStyle="bold" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="@string/default_body" android:textColor="@color/on_chrome_muted" />
         <Button android:id="@+id/makeDefault" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="@string/make_default" />
     </LinearLayout>
 
     <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
         <androidx.recyclerview.widget.RecyclerView android:id="@+id/list" android:layout_width="match_parent" android:layout_height="match_parent" />
         <TextView android:id="@+id/empty" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center"
-            android:text="@string/no_conversations" android:textColor="#5B6577" android:visibility="gone" />
+            android:text="@string/no_conversations" android:textColor="@color/on_chrome_muted" android:visibility="gone" />
         <com.google.android.material.floatingactionbutton.FloatingActionButton android:id="@+id/compose"
             android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="bottom|end" android:layout_margin="20dp"
             android:contentDescription="@string/compose" android:src="@drawable/ic_edit" />
