@@ -1,6 +1,8 @@
-# 22 Text: Ed22's SMS/MMS app for Android
+# Messages (formerly 22 Text): Ed22's SMS/MMS app for Android
 
-22 Text is a full SMS and MMS messaging app for Ed22 phones. It works like **22 Web**: it has no sign-in of its own. The **Little Explorer kiosk** (`org.ed22.kiosk`) says which child is using the phone and writes that child's messaging day to Ed22.
+**Messages** is a full SMS and MMS messaging app for Ed22 phones. Since 1.0.5 (Ryan t648u) the app shows as "Messages" on the phone; the repo, the package `org.ed22.text22`, the itemId `text22`, the data paths (`22text:{date}`, `private/22text`) and the signing key stay as they are, so it updates over 22 Text 1.0.4 and keeps its data. Below, "22 Text" means this app.
+
+**Look (t649u):** a blue-to-brown fade background with A Phone's colors (`res/values/colors.xml`: blue `#6CC8FD`, cream `#FDF8F0`, gold `#FDD496`, navy text `#0A2A4A`/`#1A4468`, accent `#0B5FFF`; brown `#C49A6C` at the bottom). It works like **22 Web**: it has no sign-in of its own. The **Little Explorer kiosk** (`org.ed22.kiosk`) says which child is using the phone and writes that child's messaging day to Ed22.
 
 ## No sign-in: the Little Explorer kiosk is the account (1.0)
 

@@ -1,7 +1,12 @@
 <resources>
     <style name="Theme.Ed22Text" parent="Theme.Material3.Light.NoActionBar">
-        <item name="colorPrimary">#2456D6</item>
-        <item name="colorSecondary">#2456D6</item>
+        <item name="colorPrimary">@color/accent</item>
+        <item name="colorSecondary">@color/accent</item>
+        <item name="colorSecondaryContainer">@color/accent</item>
+        <item name="colorOnSecondaryContainer">#FFFFFF</item>
+        <item name="android:windowBackground">@drawable/bg_fade</item>
+        <item name="android:statusBarColor">@color/chrome_blue</item>
+        <item name="android:navigationBarColor">@color/fade_brown</item>
         <item name="android:windowLightStatusBar">true</item>
     </style>
 </resources>

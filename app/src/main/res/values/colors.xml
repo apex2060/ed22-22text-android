@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- From A Phone (apex2060/aphone ui/MainChrome.kt, config/ProvisionConfig.kt). -->
+    <color name="chrome_blue">#6CC8FD</color>      <!-- MainChrome.TOOLBAR: top of the fade, header -->
+    <color name="chrome_cream">#FDF8F0</color>     <!-- MainChrome.CREAM: middle stop, incoming bubbles, input -->
+    <color name="chrome_gold">#FDD496</color>      <!-- MainChrome.GOLD: cards -->
+    <color name="on_chrome">#0A2A4A</color>        <!-- MainChrome.ON_CHROME: titles and message text -->
+    <color name="on_chrome_muted">#1A4468</color>  <!-- MainChrome.ON_CHROME_MUTED: secondary text -->
+    <color name="accent">#0B5FFF</color>           <!-- ProvisionConfig.DEFAULT_THEME.primary: buttons, FAB -->
+    <!-- Ryan: blue to brown fade. A Phone ends in gold; this warm brown is the bottom stop (navy on it 5.7:1). -->
+    <color name="fade_brown">#C49A6C</color>
+</resources>
