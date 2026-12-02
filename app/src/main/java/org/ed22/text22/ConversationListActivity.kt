@@ -56,7 +56,7 @@ class ConversationListActivity : AppCompatActivity() {
         contentResolver.registerContentObserver(Uri.parse("content://mms-sms/"), true, observer)
         refreshDefault()
         reload()
-        app.io.execute { app.refreshChild() }
+        app.io.execute { app.refreshChild(); UnreadPush.push(this) }
     }
 
     override fun onPause() {

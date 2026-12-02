@@ -65,6 +65,15 @@ object KioskLink {
     /** [last], refreshed first when older than a minute (off the main thread). */
     fun current(ctx: Context): Status = if (System.currentTimeMillis() - last.at > STALE_MS) refresh(ctx) else last
 
+    /** Pushes the current unread count (and optional latest sender label, never a body) for the kiosk banner. */
+    fun putUnread(ctx: Context, count: Int, sender: String?): Boolean {
+        val b = call(ctx, "putUnread", Bundle().apply {
+            putInt("count", count)
+            if (!sender.isNullOrBlank()) putString("sender", sender)
+        }) ?: return false
+        return b.getString("result") == "ok"
+    }
+
     /** Hands one day's activity entry to the kiosk. */
     fun putDay(ctx: Context, studentId: String, date: String, wire: String): DaySync.Ack {
         val b = call(ctx, "putDay", Bundle().apply {
