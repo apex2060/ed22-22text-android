@@ -92,6 +92,7 @@ class Ed22TextApp : Application() {
         io.execute { Sender.mmsDir(this).listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > SecureLog.DAY_MS }?.forEach { it.delete() } }
         checkDefaultRole()
         schedule()
+        io.execute { UnreadPush.push(this) }
     }
 
     /** The child using the device, from the Little Explorer kiosk (managed student_id when there is no kiosk). */

@@ -127,6 +127,7 @@ class ThreadActivity : AppCompatActivity() {
             val msgs = MessageStore.messages(this, id)
             MessageStore.markRead(this, id)
             Notifier.cancel(this, id)
+            UnreadPush.push(this)
             val names = Contacts.names(this, addrs)
             runOnUiThread {
                 addresses = addrs

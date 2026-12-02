@@ -41,6 +41,7 @@ class SmsDeliverReceiver : BroadcastReceiver() {
                 app.recorder.record(MessageRecord("in", "sms", address, emptyList(), body, sentAt, subId, threadId, "received", providerUri = uri?.toString()))
                 if (threadId != null) Notifier.show(ctx, threadId, Contacts.name(ctx, address), body)
             }
+            UnreadPush.push(ctx)
         }
     }
 }
@@ -150,6 +151,7 @@ class MmsDownloadedReceiver : BroadcastReceiver() {
                     }
                     Notifier.show(ctx, threadId, Contacts.name(ctx, p.from ?: ""), preview)
                 }
+                UnreadPush.push(ctx)
                 // Tell the MMSC the message was retrieved.
                 val ack = File(Sender.mmsDir(ctx), "ack-$tid.pdu").apply { writeBytes(MmsPdu.encodeNotifyRespInd(tid)) }
                 runCatching { Sender.smsManager(ctx, subId).sendMultimediaMessage(ctx, Sender.mmsFileUri(ctx, ack), null, null, null) }
@@ -175,7 +177,7 @@ class ReplyReceiver : BroadcastReceiver() {
 class MarkReadReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         val threadId = intent.getLongExtra("threadId", -1)
-        async(ctx) { MessageStore.markRead(ctx, threadId); Notifier.cancel(ctx, threadId) }
+        async(ctx) { MessageStore.markRead(ctx, threadId); Notifier.cancel(ctx, threadId); UnreadPush.push(ctx) }
     }
 }
 

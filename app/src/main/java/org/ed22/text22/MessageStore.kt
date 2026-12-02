@@ -7,6 +7,7 @@ import android.provider.Telephony
 import android.telephony.SubscriptionManager
 import org.ed22.text22.core.MmsPdu
 import org.ed22.text22.core.Phone
+import org.ed22.text22.core.UnreadReport
 
 /**
  * Reads and writes the system SMS/MMS store (Telephony provider). Only the
@@ -47,6 +48,25 @@ object MessageStore {
     }
 
     fun threadAddresses(ctx: Context, threadId: Long): List<String> = threads(ctx).firstOrNull { it.id == threadId }?.addresses ?: emptyList()
+
+    /** Unread inbox SMS + MMS: count and the most recent sender address (no body). */
+    fun unread(ctx: Context): UnreadReport.Unread {
+        val items = ArrayList<UnreadReport.Item>()
+        ctx.contentResolver.query(
+            Telephony.Sms.Inbox.CONTENT_URI, arrayOf("date", "address"), "read = 0", null, null,
+        )?.use { c ->
+            while (c.moveToNext()) items += UnreadReport.Item(c.getLong(0), c.getString(1))
+        }
+        ctx.contentResolver.query(
+            Telephony.Mms.Inbox.CONTENT_URI, arrayOf("_id", "date"), "read = 0", null, null,
+        )?.use { c ->
+            while (c.moveToNext()) {
+                val id = c.getLong(0)
+                items += UnreadReport.Item(c.getLong(1) * 1000, mmsSender(ctx, id))
+            }
+        }
+        return UnreadReport.of(items)
+    }
 
     fun messages(ctx: Context, threadId: Long): List<Message> {
         val out = ArrayList<Message>()
