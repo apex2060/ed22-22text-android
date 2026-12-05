@@ -150,4 +150,19 @@ class Ed22TextApp : Application() {
         val s = HashSet(prefs.getStringSet("hidden", emptySet())!!); s += sha256
         prefs.edit().putStringSet("hidden", s).apply()
     }
+
+    /**
+     * Messages the child deleted from this app's screen ("threadId|key", key = [org.ed22.text22.core.DaySync.providerKey]).
+     * Display only: the system SMS/MMS store, the local log and the parent records keep every message.
+     */
+    fun hiddenIn(threadId: Long): Set<String> =
+        prefs.getStringSet("hidden_msgs", emptySet())!!.filter { it.substringBefore('|') == "$threadId" }.map { it.substringAfter('|') }.toSet()
+
+    /** Hides one message and logs it (type message_hidden) so the next day hand-off reports it. Call off the main thread. */
+    fun hideMessage(threadId: Long, key: String, providerUri: String) {
+        val s = HashSet(prefs.getStringSet("hidden_msgs", emptySet())!!); s += "$threadId|$key"
+        prefs.edit().putStringSet("hidden_msgs", s).apply()
+        log.append("message_hidden", mapOf("key" to key, "providerUri" to providerUri, "studentId" to studentId))
+        DaySyncWorker.kick(this)
+    }
 }

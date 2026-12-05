@@ -98,6 +98,11 @@ class DaySync(
         fun cutChars(s: String, max: Int): String =
             if (s.length <= max) s else s.substring(0, if (Character.isHighSurrogate(s[max - 1])) max - 1 else max)
 
+        private val PROVIDER = Regex("""^content://(sms|mms)/(?:[a-z]+/)?(\d+)$""")
+
+        /** Stable key of a system SMS/MMS row ("s9", "m12") from its provider URI (content://sms/9, content://mms/inbox/12), or null. */
+        fun providerKey(uri: String?): String? = PROVIDER.find(uri.orEmpty())?.let { (if (it.groupValues[1] == "sms") "s" else "m") + it.groupValues[2] }
+
         fun docId(date: String) = "$DOC_PREFIX:$date"
         fun path(studentId: String, date: String) = "students/$studentId/team/portfolio/activity/${docId(date)}"
         fun msgId(installId: String, logSeq: Long) = "${installId}_$logSeq"
@@ -147,12 +152,13 @@ class DaySync(
          * One install's day row entry for [studentId]: full-day metrics and flags (newest first, max [MAX_FLAGS]), or null
          * when the child had no messages that day. No names, numbers or text.
          */
-        fun buildEntry(entries: List<SecureLog.Entry>, studentId: String, appVersion: String, installId: String = ""): Map<String, Any?>? {
+        fun buildEntry(entries: List<SecureLog.Entry>, studentId: String, appVersion: String, installId: String = "",
+                       hides: Map<String, Long> = emptyMap()): Map<String, Any?>? {
             val st = statuses(entries)
             val msgs = studentMessages(entries, studentId)
             if (msgs.isEmpty()) return null
             var received = 0L; var sent = 0L; var sms = 0L; var mms = 0L; var failed = 0L; var blocked = 0L
-            var hidden = 0L; var reported = 0L; var emergency = 0L
+            var hidden = 0L; var reported = 0L; var emergency = 0L; var deleted = 0L
             val flags = ArrayList<Map<String, Any?>>()
             for (e in msgs) {
                 val d = e.data
@@ -162,6 +168,7 @@ class DaySync(
                 if (status == "failed") failed++
                 if (status == "send_blocked") blocked++
                 if (d["emergency"] == true) emergency++
+                if (providerKey(d["providerUri"] as? String) in hides) deleted++
                 for (a in (d["attachments"] as? List<*>).orEmpty()) when (a.asMap()["action"]) { "hidden", "send_blocked" -> hidden++; "reported" -> reported++ }
                 flags += flagsOf(e, msgId(installId, e.seq))
             }
@@ -172,14 +179,14 @@ class DaySync(
                     "messages" to (received + sent), "received" to received, "sent" to sent, "sms" to sms, "mms" to mms,
                     "failed" to failed, "blocked" to blocked, "hidden" to hidden, "reported" to reported,
                     "flagged" to flags.size.toLong(), "emergency" to emergency,
-                ),
+                ).apply { if (deleted > 0) put("deletedByChild", deleted) }, // messages the child deleted from the screen (a count only)
                 "flags" to flags.take(MAX_FLAGS),
             )
         }
 
         /** The child's message docs for [date], msgId -> doc (newest first). message_status entries give the latest status. */
         fun buildMessages(entries: List<SecureLog.Entry>, studentId: String, date: String, installId: String,
-                          nameOf: (String) -> String? = { null }): LinkedHashMap<String, Map<String, Any?>> {
+                          nameOf: (String) -> String? = { null }, hides: Map<String, Long> = emptyMap()): LinkedHashMap<String, Map<String, Any?>> {
             val st = statuses(entries)
             val out = LinkedHashMap<String, Map<String, Any?>>()
             for (e in studentMessages(entries, studentId)) {
@@ -200,7 +207,7 @@ class DaySync(
                     "codesRedacted" to (d["codesRedacted"] == true),
                     "status" to statusOf(e, st), "emergency" to (d["emergency"] == true),
                     "attachments" to (d["attachments"] as? List<*>).orEmpty().mapIndexed { i, a -> att(a, e.seq, i) },
-                )
+                ).apply { hides[providerKey(d["providerUri"] as? String)]?.let { put("hiddenAt", Instant.ofEpochMilli(it).toString()) } }
             }
             return out
         }
@@ -229,18 +236,20 @@ class DaySync(
         val t = now()
         val today = LocalDate.ofInstant(Instant.ofEpochMilli(t), zone)
         val out = mutableListOf<Call>()
-        for (i in 0 until lookbackDays) {
-            val date = today.minusDays(i.toLong()).toString()
-            val entries = log.readSegment(date)
+        val days = (0 until lookbackDays).associate { today.minusDays(it.toLong()).toString() to log.readSegment(today.minusDays(it.toLong()).toString()) }
+        // Deletions by the child (first time per message), from any day in the lookback: a message from an earlier day can be deleted today.
+        val hides = HashMap<String, Long>()
+        for (e in days.values.flatten().sortedBy { it.seq }) if (e.type == "message_hidden") (e.data["key"] as? String)?.let { hides.putIfAbsent(it, e.ts) }
+        for ((date, entries) in days) {
             val students = entries.filter { it.type == "message" }
                 .mapNotNull { (it.data["studentId"] as? String)?.takeIf { s -> s.isNotEmpty() } }.toSortedSet()
             for (sid in students) {
                 val key = "$sid|$date"
                 val st = state[key]
                 if (st?.get("denied") == true) continue
-                val entry = buildEntry(entries, sid, appVersion, installId) ?: continue
+                val entry = buildEntry(entries, sid, appVersion, installId, hides) ?: continue
                 val entryHash = Signing.sha256(Json.encode(entry))
-                val docs = buildMessages(entries, sid, date, installId, nameOf)
+                val docs = buildMessages(entries, sid, date, installId, nameOf, hides)
                 val acked = hashes(st, "msgs")
                 val held = hashes(st, "held")
                 val heldAt = st?.get("heldAt").asNum().toLong()

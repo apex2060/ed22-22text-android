@@ -23,6 +23,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.floatingactionbutton.FloatingActionButton
+import org.ed22.text22.core.DaySync
 
 class ConversationListActivity : AppCompatActivity() {
     private lateinit var app: Ed22TextApp
@@ -79,12 +80,20 @@ class ConversationListActivity : AppCompatActivity() {
     private fun reload() {
         if (!app.isDefaultSmsApp() && checkSelfPermission(Manifest.permission.READ_SMS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
         app.io.execute {
-            val rows = try { MessageStore.threads(this).map { it to Contacts.names(this, it.addresses) } } catch (e: Exception) { emptyList() }
+            val rows = try { MessageStore.threads(this).mapNotNull { withoutHidden(it) }.map { it to Contacts.names(this, it.addresses) } } catch (e: Exception) { emptyList() }
             runOnUiThread {
                 adapter.submit(rows)
                 empty.visibility = if (rows.isEmpty()) View.VISIBLE else View.GONE
             }
         }
+    }
+
+    /** The thread as the child sees it: the snippet and time of the newest message not deleted, or null when all are (the thread is hidden). */
+    private fun withoutHidden(t: MessageStore.Thread): MessageStore.Thread? {
+        val gone = app.hiddenIn(t.id)
+        if (gone.isEmpty()) return t
+        val last = MessageStore.messages(this, t.id).lastOrNull { DaySync.providerKey(it.uri.toString()) !in gone } ?: return null
+        return t.copy(snippet = last.body.orEmpty(), date = last.date)
     }
 
     class ThreadAdapter(private val onClick: (MessageStore.Thread) -> Unit) : RecyclerView.Adapter<ThreadAdapter.VH>() {
