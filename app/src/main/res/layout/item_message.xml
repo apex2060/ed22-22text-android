@@ -11,7 +11,7 @@
         <TextView android:id="@+id/hidden" android:layout_width="wrap_content" android:layout_height="wrap_content" android:drawablePadding="6dp"
             android:drawableStart="@drawable/ic_shield" android:gravity="center_vertical" android:textColor="@color/on_chrome_muted" android:textStyle="italic" android:visibility="gone" />
         <TextView android:id="@+id/body" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxWidth="280dp" android:autoLink="web|phone"
-            android:textColor="@color/on_chrome" android:textIsSelectable="true" android:textSize="15sp" />
+            android:textColor="@color/on_chrome" android:textSize="15sp" />
         <TextView android:id="@+id/meta" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp"
             android:textColor="@color/on_chrome_muted" android:textSize="11sp" />
     </LinearLayout>

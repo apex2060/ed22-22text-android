@@ -29,6 +29,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.util.concurrent.Executors
+import org.ed22.text22.core.DaySync
 import org.ed22.text22.core.Phone
 import org.ed22.text22.core.Signing
 
@@ -124,7 +125,8 @@ class ThreadActivity : AppCompatActivity() {
         val id = threadId
         app.io.execute {
             val addrs = MessageStore.threadAddresses(this, id)
-            val msgs = MessageStore.messages(this, id)
+            val gone = app.hiddenIn(id)
+            val msgs = MessageStore.messages(this, id).filter { DaySync.providerKey(it.uri.toString()) !in gone }
             MessageStore.markRead(this, id)
             Notifier.cancel(this, id)
             UnreadPush.push(this)
@@ -170,6 +172,16 @@ class ThreadActivity : AppCompatActivity() {
                 reload()
             }
         }
+    }
+
+    /** Long-press: the child may delete a message from this screen only (it stays on the phone and in the parent's records). */
+    private fun confirmDelete(m: MessageStore.Message) {
+        MaterialAlertDialogBuilder(this).setTitle(R.string.delete_message_title).setMessage(R.string.delete_message_body)
+            .setPositiveButton(R.string.delete_message) { _, _ ->
+                val id = threadId
+                DaySync.providerKey(m.uri.toString())?.let { key -> app.io.execute { app.hideMessage(id, key, m.uri.toString()); runOnUiThread { reload() } } }
+            }
+            .setNegativeButton(android.R.string.cancel, null).show()
     }
 
     private fun loadSubscriptions() {
@@ -221,6 +233,8 @@ class ThreadActivity : AppCompatActivity() {
             h.sender.text = m.address?.let { Contacts.name(this@ThreadActivity, it) }
             h.body.visibility = if (m.body.isNullOrEmpty()) View.GONE else View.VISIBLE
             h.body.text = m.body
+            val ask = View.OnLongClickListener { confirmDelete(m); true }
+            h.bubble.setOnLongClickListener(ask); h.body.setOnLongClickListener(ask)
             val time = DateUtils.formatDateTime(this@ThreadActivity, m.date, DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_ALL)
             h.meta.text = when (m.status) { "failed" -> getString(R.string.status_failed); "sending" -> getString(R.string.status_sending); else -> time }
             h.image.visibility = View.GONE; h.hidden.visibility = View.GONE

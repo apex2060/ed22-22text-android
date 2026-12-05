@@ -51,6 +51,7 @@ installs.{installId} = {
   - pictures: `hidden` (received, explicit, hidden on the phone), `send_blocked` (the child was stopped from sending it) or `reported` (questionable, shown but flagged); one flag per message per category
   - texts: `emergency`
   - Any other category needs a spec update first. The view shows unknown ones as "Questionable text" or "Questionable picture".
+- `metrics.deletedByChild` (only present when > 0) = messages of that day the child deleted from the Messages screen (long-press, confirm). It's a count only, never a flag and never part of the summary; the message itself stays on the phone, in the log and in the parent's message doc.
 - `metrics.flagged` = the number of flags for the day (texts and pictures that need review), counted in full even past the 200 kept. `hidden` counts `hidden` and `send_blocked` pictures; `reported` counts reported ones; `blocked` = messages whose status is `send_blocked`.
 - The kiosk writes only `platform`, `appVersion`, `metrics` (numbers only) and well-formed `flags` (msgId from this install, `ref` = the private path for that msgId, `why` matching `[a-z_]{1,32}`); anything else an app sends is dropped, so no contact names, numbers or text can reach the team, including `summary`.
 - Gone from the day row since revision 3: `top`, `contacts`, `messages`, `messagesTruncated`, and the oldest-message trimming.
@@ -91,6 +92,7 @@ Built by 22 Text; the kiosk adds `by` (its uid), `updatedOn` (server time) and `
 - **Expiry (Ryan, Nov 29: "And yes, expire in 45 days"):** the kiosk writes `expireAt` = the message's `at` + 45 days (exact to the millisecond) on every message doc, as a Firestore Timestamp. An `expireAt` sent by the app is ignored. A resend (status change) recomputes the same value, since `at` doesn't change. Day rows never get `expireAt` and don't expire.
   - Deletion needs a Firestore TTL policy on the `messages` collection group, field `expireAt` (set up by Grok Bot, not by the kiosk). TTL deletes usually happen within about a day after `expireAt`, not at the exact moment.
 
+- `hiddenAt` (ISO time string, only on a message the child deleted from the Messages screen): when they did it. The kiosk's `messageKeys` must list it, or it is dropped. A message deleted on a later day is still reported on its own day (within the 14-day lookback).
 - `contact` is the sender for incoming texts and the first recipient for outgoing ones. `name` comes from the child's phone contacts (Ryan: names are sent), else null.
 - `status` is the latest known status (later `message_status` events are folded in by provider URI).
 - `attachments` lists **every** picture and video as metadata. `explicit` = porn + hentai and `suggestive` = sexy (0-1, 3 decimals), the pair 22 Web shows. No SHA-256, no raw scores.

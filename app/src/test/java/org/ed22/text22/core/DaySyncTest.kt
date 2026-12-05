@@ -181,4 +181,42 @@ class DaySyncTest {
         val wire = sync.pending().single().wire
         assertFalse(Regex("(?i)data:[a-z0-9.+-]+/|blob:|;base64,").containsMatchIn(wire))
     }
+
+    @Test fun providerKeyIsTheSameForEveryUriShape() {
+        assertEquals("s9", DaySync.providerKey("content://sms/9")); assertEquals("s9", DaySync.providerKey("content://sms/inbox/9"))
+        assertEquals("m12", DaySync.providerKey("content://mms/12")); assertEquals("m12", DaySync.providerKey("content://mms/inbox/12"))
+        assertNull(DaySync.providerKey(null)); assertNull(DaySync.providerKey("content://other/1"))
+    }
+
+    @Test fun deletedMessagesAreCountedAndStampedWithoutLeakingText() {
+        val log = SecureLog(tmp(), key)
+        val a = log.append("message", msg("S1", "in", "+15550001", "secret words", uri = "content://sms/inbox/9"))
+        log.append("message", msg("S1", "out", "+15550001", "kept", uri = "content://sms/10"))
+        log.append("message_hidden", mapOf("key" to "s9", "providerUri" to "content://sms/9", "studentId" to "S1"))
+        val date = today(log); val entries = log.readSegment(date)
+        val hides = mapOf("s9" to 1_700_000_000_000L)
+        val e = DaySync.buildEntry(entries, "S1", "1", "i", hides)!!
+        assertEquals(1L, e["metrics"].asMap()["deletedByChild"]); assertEquals(2L, e["metrics"].asMap()["messages"])
+        assertFalse(Json.encode(e).contains("secret"))                          // the team row carries a count only
+        assertFalse(DaySync.buildEntry(entries, "S1", "1", "i")!!["metrics"].asMap().containsKey("deletedByChild"))   // nothing deleted: unchanged row
+        val docs = DaySync.buildMessages(entries, "S1", date, "i", hides = hides)
+        assertEquals("2023-11-14T22:13:20Z", docs["i_$a"]!!["hiddenAt"]); assertEquals("secret words", docs["i_$a"]!!["text"])   // the parent still gets the text
+        assertFalse(docs.values.first().containsKey("hiddenAt"))
+    }
+
+    @Test fun deletingAnEarlierDaysMessageIsReportedForThatDay() {
+        val dir = tmp(); var t = System.currentTimeMillis() - 3 * SecureLog.DAY_MS
+        val log = SecureLog(dir, key, now = { t })
+        log.append("message", msg("S1", "in", "+15550001", "old", uri = "content://sms/9"))
+        t += 3 * SecureLog.DAY_MS
+        val sent = mutableListOf<Map<String, Any?>>()
+        val sync = DaySync(log, File(tmp(), "s.json"), { _, _, w -> sent += Json.parseObject(w); DaySync.Ack(true) }, { true }, installId = "i", now = { t })
+        sync.flush(); sent.clear()
+        log.append("message_hidden", mapOf("key" to "s9", "providerUri" to "content://sms/9", "studentId" to "S1"))
+        sync.flush()
+        val call = sent.single()
+        assertEquals(1L, call["entry"].asMap()["metrics"].asMap()["deletedByChild"])
+        assertTrue((call["messages"] as List<*>).single().asMap().containsKey("hiddenAt"))
+        sent.clear(); sync.flush(); assertTrue(sent.isEmpty())                  // reported once
+    }
 }
