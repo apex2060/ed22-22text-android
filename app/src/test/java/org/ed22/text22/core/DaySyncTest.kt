@@ -201,7 +201,7 @@ class DaySyncTest {
         assertFalse(DaySync.buildEntry(entries, "S1", "1", "i")!!["metrics"].asMap().containsKey("deletedByChild"))   // nothing deleted: unchanged row
         val docs = DaySync.buildMessages(entries, "S1", date, "i", hides = hides)
         assertEquals("2023-11-14T22:13:20Z", docs["i_$a"]!!["hiddenAt"]); assertEquals("secret words", docs["i_$a"]!!["text"])   // the parent still gets the text
-        assertFalse(docs.values.last().containsKey("hiddenAt"))
+        assertFalse(docs.values.first().containsKey("hiddenAt"))
     }
 
     @Test fun deletingAnEarlierDaysMessageIsReportedForThatDay() {
